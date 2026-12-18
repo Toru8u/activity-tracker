@@ -123,3 +123,33 @@ def test_example_rules_audible_streaming_llm_home_assistant_and_system() -> None
     )
     assert settings.category == "System"
     assert settings.app_label == "System"
+
+    gh = example_reducer.classify(
+        window_app="Firefox",
+        url="https://github.com/Toru8u/activity-tracker/settings",
+    )
+    assert gh.category == "Entwicklung"
+    assert gh.app_label == "GitHub / Dev-Web"
+
+    gh_pages = example_reducer.classify(
+        window_app="Firefox",
+        url="https://toru8u.github.io/docs/",
+    )
+    assert gh_pages.category == "Entwicklung"
+    assert gh_pages.app_label == "GitHub / Dev-Web"
+
+    flet_app = example_reducer.classify(window_app="Flet", window_title="Preview")
+    assert flet_app.category == "Entwicklung"
+    assert flet_app.app_label == "Dev-Tools"
+
+    threema = example_reducer.classify(window_app="Threema Beta", window_title="Chat")
+    assert threema.category == "Kommunikation"
+    assert threema.app_label == "Messaging/Mail"
+
+    bitwarden = example_reducer.classify(window_app="Bitwarden", window_title="Vault")
+    assert bitwarden.category == "System"
+    assert bitwarden.app_label == "System"
+
+    sec_agent = example_reducer.classify(window_app="SecurityAgent", window_title="")
+    assert sec_agent.category == "System"
+    assert sec_agent.app_label == "System"

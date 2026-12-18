@@ -44,14 +44,23 @@
     },
     {
       "name": "Entwicklung",
-      "match": { "app_regex": "(?i)(code|antigravity|terminal|iterm|konsole|alacritty|kitty)" },
+      "match": { "app_regex": "(?i)(code|antigravity|terminal|iterm|konsole|alacritty|kitty|flet)" },
       "category": "Entwicklung",
       "app_label": "Dev-Tools",
       "ignore_afk": false
     },
     {
+      "name": "Entwicklung (Web)",
+      "match": {
+        "domain_regex": "(^|\\.)(github\\.com|github\\.io|gitlab\\.com|codeberg\\.org|stackoverflow\\.com)$"
+      },
+      "category": "Entwicklung",
+      "app_label": "GitHub / Dev-Web",
+      "ignore_afk": false
+    },
+    {
       "name": "Kommunikation",
-      "match": { "app_regex": "(?i)(signal|thunderbird|mail|discord|slack|teams)" },
+      "match": { "app_regex": "(?i)(signal|threema|whatsapp|telegram|element|thunderbird|mail|discord|slack|teams)" },
       "category": "Kommunikation",
       "app_label": "Messaging/Mail",
       "ignore_afk": false
@@ -82,7 +91,7 @@
     {
       "name": "System",
       "match": {
-        "app_regex": "(?i)^(finder|dock|systemeinstellungen|system settings|system preferences|explorer|dolphin|systemsettings|plasmashell|control|taskmgr)(\\.exe)?$"
+        "app_regex": "(?i)^(finder|dock|systemeinstellungen|system settings|system preferences|bitwarden|securityagent|explorer|dolphin|systemsettings|plasmashell|control|taskmgr)(\\.exe)?$"
       },
       "category": "System",
       "app_label": "System",
