@@ -153,3 +153,16 @@ def test_example_rules_audible_streaming_llm_home_assistant_and_system() -> None
     sec_agent = example_reducer.classify(window_app="SecurityAgent", window_title="")
     assert sec_agent.category == "System"
     assert sec_agent.app_label == "System"
+
+    vorschau = example_reducer.classify(window_app="Vorschau", window_title="Rechnung.pdf")
+    assert vorschau.category == "Produktivität"
+    assert vorschau.app_label == "Dokumente"
+
+    for sys_app in ("UserNotificationCenter", "Archivierungsprogramm", "CoreServicesUIAgent"):
+        res = example_reducer.classify(window_app=sys_app, window_title="")
+        assert res.category == "System"
+        assert res.app_label == "System"
+
+    avr = example_reducer.classify(window_app="AVR Remote", window_title="")
+    assert avr.category == "Unterhaltung"
+    assert avr.app_label == "AVR Remote"

@@ -73,6 +73,15 @@
       "ignore_afk": false
     },
     {
+      "name": "Dokumente",
+      "match": {
+        "app_regex": "(?i)\\b(vorschau|preview|okular|evince|acrobat|libreoffice|pages|numbers|keynote)\\b"
+      },
+      "category": "Produktivität",
+      "app_label": "Dokumente",
+      "ignore_afk": false
+    },
+    {
       "name": "KI / LLM (Gemini & Co.)",
       "match": {
         "domain_regex": "(^|\\.)(gemini\\.google\\.com|aistudio\\.google\\.com|chatgpt\\.com|claude\\.ai|perplexity\\.ai)$"
@@ -89,9 +98,16 @@
       "ignore_afk": false
     },
     {
+      "name": "AVR Remote",
+      "match": { "app_regex": "(?i)\\bavr[ -]?remote\\b" },
+      "category": "Unterhaltung",
+      "app_label": "AVR Remote",
+      "ignore_afk": false
+    },
+    {
       "name": "System",
       "match": {
-        "app_regex": "(?i)^(finder|dock|systemeinstellungen|system settings|system preferences|bitwarden|securityagent|explorer|dolphin|systemsettings|plasmashell|control|taskmgr)(\\.exe)?$"
+        "app_regex": "(?i)^(finder|dock|systemeinstellungen|system settings|system preferences|bitwarden|securityagent|usernotificationcenter|archivierungsprogramm|archive utility|storeuid|coreservicesuiagent|explorer|dolphin|systemsettings|plasmashell|control|taskmgr)(\\.exe)?$"
       },
       "category": "System",
       "app_label": "System",
