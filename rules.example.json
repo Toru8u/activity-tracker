@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "browsers": ["firefox", "brave", "chrome", "chromium", "safari", "msedge", "arc"],
+  "ignore_apps": ["loginwindow", "lockapp", "screensaverengine", "kscreenlocker"],
+  "rules": [
+    {
+      "name": "YouTube",
+      "match": { "domain_regex": "(^|\\.)(youtube\\.com|youtu\\.be)$" },
+      "category": "Video",
+      "app_label": "YouTube",
+      "ignore_afk": false
+    },
+    {
+      "name": "Streaming",
+      "match": { "domain_regex": "(^|\\.)(netflix\\.com|primevideo\\.com|ardmediathek\\.de|zdf\\.de)$" },
+      "category": "Video",
+      "app_label": "Streaming",
+      "ignore_afk": false
+    },
+    {
+      "name": "Amazon Prime Video",
+      "match": {
+        "domain_regex": "(^|\\.)amazon\\.(de|com)$",
+        "audible": true
+      },
+      "category": "Video",
+      "app_label": "Streaming",
+      "ignore_afk": false
+    },
+    {
+      "name": "Steam Launcher (kein Spiel)",
+      "match": { "app_regex": "^(steam|steamwebhelper)(\\.exe)?$" },
+      "category": "Gaming-Launcher",
+      "app_label": "Steam-Client",
+      "ignore_afk": false
+    },
+    {
+      "name": "Gaming Beispiel (Minecraft / Steam Games)",
+      "match": { "app_regex": "(?i)(minecraft|baldursgate|bg3|peak|eldenring)" },
+      "category": "Gaming",
+      "app_label_from": "rule_name_or_clean_app",
+      "app_label": "Game",
+      "ignore_afk": true
+    },
+    {
+      "name": "Entwicklung",
+      "match": { "app_regex": "(?i)(code|antigravity|terminal|iterm|konsole|alacritty|kitty)" },
+      "category": "Entwicklung",
+      "app_label": "Dev-Tools",
+      "ignore_afk": false
+    },
+    {
+      "name": "Kommunikation",
+      "match": { "app_regex": "(?i)(signal|thunderbird|mail|discord|slack|teams)" },
+      "category": "Kommunikation",
+      "app_label": "Messaging/Mail",
+      "ignore_afk": false
+    },
+    {
+      "name": "Notizen",
+      "match": { "app_regex": "(?i)\\b(notizen|notes|obsidian|notion|joplin|logseq|onenote)\\b" },
+      "category": "Produktivität",
+      "app_label": "Notizen",
+      "ignore_afk": false
+    },
+    {
+      "name": "KI / LLM (Gemini & Co.)",
+      "match": {
+        "domain_regex": "(^|\\.)(gemini\\.google\\.com|aistudio\\.google\\.com|chatgpt\\.com|claude\\.ai|perplexity\\.ai)$"
+      },
+      "category": "Produktivität",
+      "app_label": "KI / LLM",
+      "ignore_afk": false
+    },
+    {
+      "name": "Home Assistant",
+      "match": { "app_regex": "(?i)\\bhome[ -]?assistant\\b" },
+      "category": "Produktivität",
+      "app_label": "Home Assistant",
+      "ignore_afk": false
+    },
+    {
+      "name": "System",
+      "match": {
+        "app_regex": "(?i)^(finder|dock|systemeinstellungen|system settings|system preferences|explorer|dolphin|systemsettings|plasmashell|control|taskmgr)(\\.exe)?$"
+      },
+      "category": "System",
+      "app_label": "System",
+      "ignore_afk": false
+    },
+    {
+      "name": "Browser Fallback (Privatsphäre!)",
+      "match": { "is_browser": true },
+      "category": "Browsing",
+      "app_label": "Browser",
+      "ignore_afk": false
+    }
+  ],
+  "fallback": {
+    "category": "Sonstiges",
+    "app_label": "Andere App",
+    "ignore_afk": false
+  }
+}

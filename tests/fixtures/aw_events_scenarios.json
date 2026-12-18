@@ -1,0 +1,175 @@
+{
+  "afk_idle_browser": {
+    "window": [
+      {
+        "id": 1,
+        "timestamp": "2026-12-17T10:00:00Z",
+        "duration": 180.0,
+        "data": { "app": "firefox", "title": "Private News Article - Mozilla Firefox" }
+      }
+    ],
+    "afk": [
+      {
+        "id": 2,
+        "timestamp": "2026-12-17T10:00:00Z",
+        "duration": 180.0,
+        "data": { "status": "afk" }
+      }
+    ],
+    "web": {
+      "aw-watcher-web-firefox": [
+        {
+          "id": 3,
+          "timestamp": "2026-12-17T10:00:00Z",
+          "duration": 180.0,
+          "data": { "url": "https://example.org/private/article?token=xyz", "audible": false }
+        }
+      ]
+    }
+  },
+  "youtube_audible_afk": {
+    "window": [
+      {
+        "id": 10,
+        "timestamp": "2026-12-17T11:00:00Z",
+        "duration": 240.0,
+        "data": { "app": "Firefox.app", "title": "Secret Video Title - YouTube" }
+      }
+    ],
+    "afk": [
+      {
+        "id": 11,
+        "timestamp": "2026-12-17T11:00:00Z",
+        "duration": 240.0,
+        "data": { "status": "afk" }
+      }
+    ],
+    "web": {
+      "aw-watcher-web-firefox": [
+        {
+          "id": 12,
+          "timestamp": "2026-12-17T11:00:00Z",
+          "duration": 240.0,
+          "data": {
+            "url": "https://www.youtube.com/watch?v=secret123&list=PL_private",
+            "audible": true
+          }
+        }
+      ]
+    }
+  },
+  "gaming_controller_afk": {
+    "window": [
+      {
+        "id": 20,
+        "timestamp": "2026-12-17T12:00:00Z",
+        "duration": 300.0,
+        "data": { "app": "bg3.exe", "title": "Baldur's Gate 3 - Save Slot Secret" }
+      }
+    ],
+    "afk": [
+      {
+        "id": 21,
+        "timestamp": "2026-12-17T12:00:00Z",
+        "duration": 300.0,
+        "data": { "status": "afk" }
+      }
+    ],
+    "web": {}
+  },
+  "steam_background_and_active": {
+    "window": [
+      {
+        "id": 30,
+        "timestamp": "2026-12-17T13:00:00Z",
+        "duration": 120.0,
+        "data": { "app": "steam.exe", "title": "Steam" }
+      },
+      {
+        "id": 31,
+        "timestamp": "2026-12-17T13:02:00Z",
+        "duration": 120.0,
+        "data": { "app": "steam.exe", "title": "Steam Store - Wishlist" }
+      },
+      {
+        "id": 32,
+        "timestamp": "2026-12-17T13:04:00Z",
+        "duration": 60.0,
+        "data": { "app": "eldenring.exe", "title": "ELDEN RING" }
+      }
+    ],
+    "afk": [
+      {
+        "id": 33,
+        "timestamp": "2026-12-17T13:00:00Z",
+        "duration": 120.0,
+        "data": { "status": "afk" }
+      },
+      {
+        "id": 34,
+        "timestamp": "2026-12-17T13:02:00Z",
+        "duration": 120.0,
+        "data": { "status": "not-afk" }
+      },
+      {
+        "id": 35,
+        "timestamp": "2026-12-17T13:04:00Z",
+        "duration": 60.0,
+        "data": { "status": "afk" }
+      }
+    ],
+    "web": {}
+  },
+  "privacy_audit": {
+    "window": [
+      {
+        "id": 40,
+        "timestamp": "2026-12-17T15:00:00Z",
+        "duration": 150.0,
+        "data": {
+          "app": "Google Chrome",
+          "title": "Online Banking Kontoauszug IBAN DE89370400440532013000"
+        }
+      },
+      {
+        "id": 41,
+        "timestamp": "2026-12-17T15:02:30Z",
+        "duration": 150.0,
+        "data": {
+          "app": "Signal",
+          "title": "Chat mit Alice: Geheime Diagnose und Passwort123"
+        }
+      }
+    ],
+    "afk": [
+      {
+        "id": 42,
+        "timestamp": "2026-12-17T15:00:00Z",
+        "duration": 300.0,
+        "data": { "status": "not-afk" }
+      }
+    ],
+    "web": {
+      "aw-watcher-web-chrome": [
+        {
+          "id": 43,
+          "timestamp": "2026-12-17T15:00:00Z",
+          "duration": 90.0,
+          "data": {
+            "url": "https://meine-geheime-bank.de/accounts/DE89370400440532013000?pin=9988",
+            "audible": false
+          }
+        },
+        {
+          "id": 44,
+          "timestamp": "2026-12-17T15:01:30Z",
+          "duration": 60.0,
+          "data": {
+            "url": "https://www.google.com/search?q=sehr+private+suchanfrage+42",
+            "audible": false
+          }
+        }
+      ]
+    }
+  }
+}

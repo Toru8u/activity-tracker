@@ -1,0 +1,16 @@
+[identity]
+person_id = "person_1"
+device_id = "macbook_p1"
+os_type = "macos"                # "macos" | "linux" | "windows"
+
+[activitywatch]
+base_url = "http://127.0.0.1:5600"
+timeout_sec = 10
+
+[storage]
+db_path = "./data/activity.sqlite"
+rules_path = "./rules.json"
+
+[processing]
+lookback_hours = 24              # Sicherheits-Überlappung bei lokalem Sync
+slice_minutes = 5

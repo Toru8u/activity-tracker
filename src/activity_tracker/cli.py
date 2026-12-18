@@ -1,0 +1,378 @@
+"""Typer CLI for local ActivityWatch syncing, privacy reduction, reporting, and diagnostics."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import typer
+
+from activity_tracker.aggregator import aggregate_slices, floor_to_slice
+from activity_tracker.aw_client import ActivityWatchClient, ActivityWatchError
+from activity_tracker.config import AppConfig, load_config, load_rules
+from activity_tracker.merger import merge_events
+from activity_tracker.models import RulesConfig
+from activity_tracker.reducer import PrivacyReducer
+from activity_tracker.storage import ActivityStorage
+
+app = typer.Typer(
+    name="activity-tracker",
+    help="Lokaler Privacy-Reducer Client für ActivityWatch.",
+    no_args_is_help=True,
+)
+
+
+def _format_duration(seconds: int) -> str:
+    minutes, sec = divmod(max(0, seconds), 60)
+    hours, mins = divmod(minutes, 60)
+    if hours > 0:
+        return f"{hours}h {mins:02d}m"
+    if mins > 0:
+        return f"{mins}m {sec:02d}s"
+    return f"{sec}s"
+
+
+def _load_app_config(config_path: Path) -> AppConfig:
+    if not config_path.exists():
+        typer.secho(
+            f"Konfigurationsdatei nicht gefunden: {config_path} "
+            "(Tipp: cp config.example.toml config.toml)",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    try:
+        return load_config(config_path)
+    except Exception as exc:
+        typer.secho(f"Fehler in {config_path}: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+
+def _load_app_rules(rules_path: Path) -> RulesConfig:
+    if not rules_path.exists():
+        typer.secho(
+            f"Regeldatei nicht gefunden: {rules_path} "
+            "(Tipp: cp rules.example.json rules.json)",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    try:
+        return load_rules(rules_path)
+    except Exception as exc:
+        typer.secho(f"Fehler in {rules_path}: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command("sync-local")
+def sync_local(
+    hours: int | None = typer.Option(
+        None,
+        "--hours",
+        min=1,
+        help="Lookback-Zeitraum in Stunden (Standard aus config.toml).",
+    ),
+    replace_window: bool = typer.Option(
+        False,
+        "--replace-window",
+        help="Ersetzt bestehende Slices dieses Geräts im Lookback-Zeitraum atomar (empfohlen nach Regel-Änderungen).",
+    ),
+    config: Path = typer.Option(
+        Path("config.toml"),
+        "--config",
+        "-c",
+        help="Pfad zur config.toml.",
+    ),
+) -> None:
+    """Daten von ActivityWatch holen, lokal reduzieren und idempotent in SQLite speichern."""
+    cfg = _load_app_config(config)
+    rules = _load_app_rules(cfg.storage.rules_path)
+    reducer = PrivacyReducer(rules)
+
+    lookback = hours if hours is not None else cfg.processing.lookback_hours
+    slice_minutes = cfg.processing.slice_minutes
+    end = datetime.now(timezone.utc)
+    start = floor_to_slice(end - timedelta(hours=lookback), slice_minutes=slice_minutes)
+
+    try:
+        with ActivityWatchClient(
+            base_url=cfg.activitywatch.base_url,
+            timeout_sec=cfg.activitywatch.timeout_sec,
+        ) as client:
+            discovered, win_events, afk_events, web_events = (
+                client.fetch_window_and_afk_and_web(start=start, end=end)
+            )
+    except ActivityWatchError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+    if not discovered.window_buckets:
+        typer.secho(
+            "Warnung: Kein Window-Bucket (type='currentwindow') gefunden.",
+            fg=typer.colors.YELLOW,
+        )
+    if not discovered.afk_buckets:
+        typer.secho(
+            "Warnung: Kein AFK-Bucket (type='afkstatus') gefunden.",
+            fg=typer.colors.YELLOW,
+        )
+
+    intervals = merge_events(
+        window_events=win_events,
+        afk_events=afk_events,
+        web_events=web_events,
+        reducer=reducer,
+        range_start=start,
+        range_end=end,
+    )
+    slices = aggregate_slices(
+        intervals=intervals,
+        person_id=cfg.identity.person_id,
+        device_id=cfg.identity.device_id,
+        slice_minutes=slice_minutes,
+    )
+
+    with ActivityStorage(cfg.storage.db_path) as storage:
+        if replace_window:
+            deleted, written = storage.replace_window_slices(
+                person_id=cfg.identity.person_id,
+                device_id=cfg.identity.device_id,
+                window_start=start,
+                window_end=end,
+                slices=slices,
+            )
+            replace_note = f" (Window ersetzt: {deleted} -> {written} Slices)"
+        else:
+            written = storage.upsert_slices(slices)
+            replace_note = ""
+
+    total_sec = sum(s.active_sec for s in slices)
+    typer.echo(
+        f"Sync abgeschlossen ({lookback}h): "
+        f"{len(win_events)} Window-, {len(afk_events)} AFK-, "
+        f"{sum(len(v) for v in web_events.values())} Web-Events -> "
+        f"{written} Slices{replace_note} ({_format_duration(total_sec)}) in {cfg.storage.db_path}"
+    )
+
+
+@app.command("report")
+def report(
+    days: int = typer.Option(7, "--days", min=1, help="Anzahl der letzten Tage."),
+    config: Path = typer.Option(
+        Path("config.toml"),
+        "--config",
+        "-c",
+        help="Pfad zur config.toml.",
+    ),
+) -> None:
+    """Kompakte Konsolen-Auswertung der lokal gespeicherten Nutzungszeiten."""
+    cfg = _load_app_config(config)
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    slice_delta = timedelta(minutes=cfg.processing.slice_minutes)
+
+    with ActivityStorage(cfg.storage.db_path) as storage:
+        slices = storage.query_slices(
+            person_id=cfg.identity.person_id,
+            since=since,
+        )
+
+    if not slices:
+        typer.echo(
+            f"Keine gespeicherten Slices für person_id={cfg.identity.person_id!r} "
+            f"in den letzten {days} Tagen gefunden."
+        )
+        return
+
+    local_tz = datetime.now().astimezone().tzinfo
+    daily_stats: dict[date, dict[str, object]] = {}
+    by_category: dict[str, int] = defaultdict(int)
+    by_app: dict[tuple[str, str], int] = defaultdict(int)
+
+    for s in slices:
+        local_start = s.slice_start.astimezone(local_tz)
+        local_end = (s.slice_start + slice_delta).astimezone(local_tz)
+        day = local_start.date()
+
+        entry = daily_stats.get(day)
+        if entry is None:
+            daily_stats[day] = {
+                "first": local_start,
+                "last": local_end,
+                "total_sec": s.active_sec,
+            }
+        else:
+            if local_start < entry["first"]:  # type: ignore[operator]
+                entry["first"] = local_start
+            if local_end > entry["last"]:  # type: ignore[operator]
+                entry["last"] = local_end
+            entry["total_sec"] = int(entry["total_sec"]) + s.active_sec  # type: ignore[arg-type]
+
+        by_category[s.category] += s.active_sec
+        by_app[(s.category, s.app_label)] += s.active_sec
+
+    grand_total = sum(by_category.values())
+
+    typer.echo(
+        f"Nutzungsbericht für {cfg.identity.person_id} (letzte {days} Tage, lokale Zeitzone)"
+    )
+    typer.echo("=" * 68)
+    typer.echo(f"{'Tag':<12} {'Zeitfenster':<15} {'Nutzungszeit':>12}")
+    typer.echo("-" * 68)
+    for day in sorted(daily_stats):
+        d = daily_stats[day]
+        first_dt: datetime = d["first"]  # type: ignore[assignment]
+        last_dt: datetime = d["last"]  # type: ignore[assignment]
+        day_sec = int(d["total_sec"])  # type: ignore[arg-type]
+        window_str = f"{first_dt.strftime('%H:%M')} - {last_dt.strftime('%H:%M')}"
+        typer.echo(f"{day.isoformat():<12} {window_str:<15} {_format_duration(day_sec):>12}")
+
+    typer.echo("-" * 68)
+    typer.echo(f"Gesamtsumme ({days}d): {_format_duration(grand_total)}")
+
+    typer.echo("\nNach Kategorie:")
+    for category, sec in sorted(by_category.items(), key=lambda item: (-item[1], item[0])):
+        pct = (sec / grand_total * 100.0) if grand_total > 0 else 0.0
+        typer.echo(f"  {category:<22} {_format_duration(sec):>10}  ({pct:5.1f}%)")
+
+    typer.echo("\nNach Kategorie / App-Label:")
+    for (category, app_label), sec in sorted(
+        by_app.items(), key=lambda item: (-item[1], item[0])
+    ):
+        pct = (sec / grand_total * 100.0) if grand_total > 0 else 0.0
+        label = f"{category} / {app_label}"
+        typer.echo(f"  {label:<32} {_format_duration(sec):>10}  ({pct:5.1f}%)")
+
+
+@app.command("export-csv")
+def export_csv(
+    out: Path = typer.Option(..., "--out", help="Zielpfad der CSV-Datei."),
+    days: int = typer.Option(7, "--days", min=1, help="Anzahl der letzten Tage."),
+    config: Path = typer.Option(
+        Path("config.toml"),
+        "--config",
+        "-c",
+        help="Pfad zur config.toml.",
+    ),
+) -> None:
+    """Exportiert die reduzierten 5-Minuten-Slices als CSV."""
+    cfg = _load_app_config(config)
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+
+    with ActivityStorage(cfg.storage.db_path) as storage:
+        slices = storage.query_slices(
+            person_id=cfg.identity.person_id,
+            since=since,
+        )
+        written = storage.export_csv(out, slices)
+
+    typer.echo(f"{written} Slices nach {out} exportiert.")
+
+
+@app.command("doctor")
+def doctor(
+    show_unmatched: bool = typer.Option(
+        False,
+        "--show-unmatched",
+        help="Zeigt Top-App-Namen (ohne URLs/Fenstertitel) aus dem Fallback der letzten Stunden.",
+    ),
+    hours: int = typer.Option(
+        24,
+        "--hours",
+        min=1,
+        help="Prüfzeitraum in Stunden für Event-Checks und --show-unmatched.",
+    ),
+    config: Path = typer.Option(
+        Path("config.toml"),
+        "--config",
+        "-c",
+        help="Pfad zur config.toml.",
+    ),
+) -> None:
+    """Prüft Konfiguration, ActivityWatch-Erreichbarkeit, Buckets und Regel-Abdeckung."""
+    cfg = _load_app_config(config)
+    rules = _load_app_rules(cfg.storage.rules_path)
+    reducer = PrivacyReducer(rules)
+
+    typer.echo(
+        f"Konfiguration OK: person_id={cfg.identity.person_id}, "
+        f"device_id={cfg.identity.device_id}, os={cfg.identity.os_type}"
+    )
+    typer.echo(f"Regelwerk OK: {len(rules.rules)} Regeln aus {cfg.storage.rules_path}")
+    typer.echo(f"ActivityWatch URL: {cfg.activitywatch.base_url}")
+
+    end = datetime.now(timezone.utc)
+    start = end - timedelta(hours=hours)
+
+    try:
+        with ActivityWatchClient(
+            base_url=cfg.activitywatch.base_url,
+            timeout_sec=cfg.activitywatch.timeout_sec,
+        ) as client:
+            discovered, win_events, afk_events, web_events = (
+                client.fetch_window_and_afk_and_web(start=start, end=end)
+            )
+    except ActivityWatchError as exc:
+        typer.secho(f"FEHLER: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo("\nGefundene Buckets:")
+    typer.echo(
+        f"  Window (currentwindow): {[b.id for b in discovered.window_buckets]} "
+        f"({len(win_events)} Events in {hours}h)"
+    )
+    typer.echo(
+        f"  AFK (afkstatus):        {[b.id for b in discovered.afk_buckets]} "
+        f"({len(afk_events)} Events in {hours}h)"
+    )
+    web_counts = {bid: len(evs) for bid, evs in web_events.items()}
+    typer.echo(f"  Web (web.tab.current):  {web_counts}")
+
+    if not discovered.window_buckets or not win_events:
+        if cfg.identity.os_type == "linux":
+            typer.secho(
+                "\nHinweis (Linux/Wayland): Kein aktiver 'currentwindow'-Stream mit Events. "
+                "Unter Fedora KDE/Wayland bitte ActivityWatch >= v0.14.2 mit awatcher "
+                "(inkl. KWin-Skript) prüfen.",
+                fg=typer.colors.YELLOW,
+            )
+        elif cfg.identity.os_type == "macos":
+            typer.secho(
+                "\nHinweis (macOS): Keine Window-Events gefunden. "
+                "Bitte unter Systemeinstellungen -> Datenschutz & Sicherheit -> "
+                "Bedienungshilfen Berechtigung für aw-watcher-window prüfen.",
+                fg=typer.colors.YELLOW,
+            )
+        else:
+            typer.secho(
+                "\nHinweis: Keine Window-Events gefunden. Läuft aw-watcher-window?",
+                fg=typer.colors.YELLOW,
+            )
+
+    if not discovered.web_buckets:
+        typer.secho(
+            "\nHinweis: Kein 'web.tab.current'-Bucket gefunden. "
+            "Für YouTube-/Streaming-Erkennung bei AFK bitte die Browser-Extension "
+            "'aw-watcher-web' installieren.",
+            fg=typer.colors.YELLOW,
+        )
+
+    if show_unmatched:
+        unmatched: dict[str, float] = {}
+        merge_events(
+            window_events=win_events,
+            afk_events=afk_events,
+            web_events=web_events,
+            reducer=reducer,
+            range_start=start,
+            range_end=end,
+            unmatched_seconds=unmatched,
+        )
+        typer.echo(f"\nTop nicht gematchte App-Namen (Fallback, letzte {hours}h):")
+        if not unmatched:
+            typer.echo("  (keine aktiven Fallback-Apps)")
+        else:
+            for app_name, sec in sorted(
+                unmatched.items(), key=lambda item: (-item[1], item[0])
+            )[:20]:
+                typer.echo(f"  {app_name:<35} {_format_duration(int(round(sec)))}")
