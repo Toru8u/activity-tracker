@@ -35,6 +35,13 @@
       "ignore_afk": false
     },
     {
+      "name": "Epic Games Launcher",
+      "match": { "app_regex": "(?i)^epic[ _-]?games[ _-]?launcher(\\.exe)?$" },
+      "category": "Gaming-Launcher",
+      "app_label": "Epic-Client",
+      "ignore_afk": false
+    },
+    {
       "name": "Gaming Beispiel (Minecraft / Steam Games)",
       "match": { "app_regex": "(?i)(minecraft|baldursgate|bg3|peak|eldenring)" },
       "category": "Gaming",
@@ -44,9 +51,16 @@
     },
     {
       "name": "Entwicklung",
-      "match": { "app_regex": "(?i)(code|antigravity|terminal|iterm|konsole|alacritty|kitty|flet|git-credential-manager|mintty)" },
+      "match": { "app_regex": "(?i)(code|antigravity|terminal|iterm|konsole|alacritty|kitty|flet|git-credential-manager|mintty|sublime)" },
       "category": "Entwicklung",
       "app_label": "Dev-Tools",
+      "ignore_afk": false
+    },
+    {
+      "name": "RPG / Web-Gaming",
+      "match": { "domain_regex": "(^|\\.)toru8u\\.github\\.io$" },
+      "category": "Unterhaltung",
+      "app_label": "RPG / Gaming",
       "ignore_afk": false
     },
     {
@@ -60,16 +74,39 @@
     },
     {
       "name": "Kommunikation",
-      "match": { "app_regex": "(?i)(signal|threema|whatsapp|telegram|element|thunderbird|mail|discord|slack|teams)" },
+      "match": { "app_regex": "(?i)(signal|threema|whatsapp|telegram|element|thunderbird|mail|tuta|nachrichten|discord|slack|teams)" },
       "category": "Kommunikation",
       "app_label": "Messaging/Mail",
       "ignore_afk": false
     },
     {
+      "name": "Videocalls (Jitsi & Co.)",
+      "match": {
+        "domain_regex": "(^|\\.)(meet\\.ffmuc\\.net|meet\\.jit\\.si|meet\\.google\\.com|zoom\\.us|teams\\.microsoft\\.com|whereby\\.com)$"
+      },
+      "category": "Kommunikation",
+      "app_label": "Videocall",
+      "ignore_afk": true
+    },
+    {
       "name": "Notizen",
-      "match": { "app_regex": "(?i)\\b(notizen|notes|obsidian|notion|joplin|logseq|onenote)\\b" },
+      "match": { "app_regex": "(?i)\\b(notizen|notes|textedit|obsidian|notion|joplin|logseq|onenote)\\b" },
       "category": "Produktivität",
       "app_label": "Notizen",
+      "ignore_afk": false
+    },
+    {
+      "name": "Aufgaben & Listen",
+      "match": { "app_regex": "(?i)\\b(einkaufsliste|todoist)\\b" },
+      "category": "Produktivität",
+      "app_label": "Aufgaben & Listen",
+      "ignore_afk": false
+    },
+    {
+      "name": "Lernen",
+      "match": { "app_regex": "(?i)\\banki\\b" },
+      "category": "Produktivität",
+      "app_label": "Lernen",
       "ignore_afk": false
     },
     {
@@ -79,6 +116,13 @@
       },
       "category": "Produktivität",
       "app_label": "Dokumente",
+      "ignore_afk": false
+    },
+    {
+      "name": "Kalender",
+      "match": { "domain_regex": "(^|\\.)(kalender\\.digital|calendar\\.google\\.com)$" },
+      "category": "Produktivität",
+      "app_label": "Kalender",
       "ignore_afk": false
     },
     {
@@ -105,9 +149,16 @@
       "ignore_afk": false
     },
     {
+      "name": "Podcasts",
+      "match": { "app_regex": "(?i)\\bpodcasts\\b" },
+      "category": "Unterhaltung",
+      "app_label": "Podcasts",
+      "ignore_afk": false
+    },
+    {
       "name": "System",
       "match": {
-        "app_regex": "(?i)^(finder|dock|systemeinstellungen|system settings|system preferences|bitwarden|securityagent|usernotificationcenter|archivierungsprogramm|archive utility|storeuid|coreservicesuiagent|explorer|dolphin|systemsettings|plasmashell|control|taskmgr|shellexperiencehost|searchhost)(\\.exe)?$"
+        "app_regex": "(?i)^(finder|dock|systemeinstellungen|system settings|system preferences|bitwarden|securityagent|coreautha|usernotificationcenter|archivierungsprogramm|archive utility|bildschirmfoto|storeuid|coreservicesuiagent|explorer|dolphin|systemsettings|plasmashell|control|taskmgr|shellexperiencehost|searchhost)(\\.exe)?$"
       },
       "category": "System",
       "app_label": "System",

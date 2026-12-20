@@ -131,9 +131,16 @@ def test_example_rules_audible_streaming_llm_home_assistant_and_system() -> None
     assert gh.category == "Entwicklung"
     assert gh.app_label == "GitHub / Dev-Web"
 
-    gh_pages = example_reducer.classify(
+    rpg_pages = example_reducer.classify(
         window_app="Firefox",
         url="https://toru8u.github.io/docs/",
+    )
+    assert rpg_pages.category == "Unterhaltung"
+    assert rpg_pages.app_label == "RPG / Gaming"
+
+    gh_pages = example_reducer.classify(
+        window_app="Firefox",
+        url="https://other-project.github.io/docs/",
     )
     assert gh_pages.category == "Entwicklung"
     assert gh_pages.app_label == "GitHub / Dev-Web"
@@ -166,3 +173,70 @@ def test_example_rules_audible_streaming_llm_home_assistant_and_system() -> None
     avr = example_reducer.classify(window_app="AVR Remote", window_title="")
     assert avr.category == "Unterhaltung"
     assert avr.app_label == "AVR Remote"
+
+    jitsi = example_reducer.classify(
+        window_app="Firefox",
+        url="https://meet.ffmuc.net/room",
+    )
+    assert jitsi.category == "Kommunikation"
+    assert jitsi.app_label == "Videocall"
+    assert jitsi.ignore_afk is True
+
+    cal = example_reducer.classify(
+        window_app="Firefox",
+        url="https://kalender.digital/abc",
+    )
+    assert cal.category == "Produktivität"
+    assert cal.app_label == "Kalender"
+
+
+def test_example_rules_new_app_mappings() -> None:
+    example_rules = load_rules(Path(__file__).resolve().parents[1] / "rules.example.json")
+    example_reducer = PrivacyReducer(example_rules)
+
+    sublime = example_reducer.classify(window_app="Sublime Text", window_title="notes.txt")
+    assert sublime.category == "Entwicklung"
+    assert sublime.app_label == "Dev-Tools"
+
+    for comm_app in ("Tuta", "Nachrichten"):
+        res = example_reducer.classify(window_app=comm_app, window_title="Chat")
+        assert res.category == "Kommunikation"
+        assert res.app_label == "Messaging/Mail"
+
+    for epic_app in ("Epic Games Launcher", "EpicGamesLauncher.exe"):
+        res = example_reducer.classify(window_app=epic_app, window_title="Store")
+        assert res.category == "Gaming-Launcher"
+        assert res.app_label == "Epic-Client"
+        assert res.ignore_afk is False
+
+    podcasts = example_reducer.classify(window_app="Podcasts", window_title="Episode")
+    assert podcasts.category == "Unterhaltung"
+    assert podcasts.app_label == "Podcasts"
+
+    for task_app in ("Einkaufsliste", "Todoist"):
+        res = example_reducer.classify(window_app=task_app, window_title="Liste")
+        assert res.category == "Produktivität"
+        assert res.app_label == "Aufgaben & Listen"
+
+    textedit = example_reducer.classify(window_app="TextEdit", window_title="Entwurf.txt")
+    assert textedit.category == "Produktivität"
+    assert textedit.app_label == "Notizen"
+
+    anki = example_reducer.classify(window_app="Anki", window_title="Deck")
+    assert anki.category == "Produktivität"
+    assert anki.app_label == "Lernen"
+
+    banking = example_reducer.classify(window_app="Banking", window_title="Konto")
+    assert banking.category == "Sonstiges"
+    assert banking.app_label == "Andere App"
+    assert banking.matched_rule is None
+
+    for sys_app in ("Bildschirmfoto", "coreautha"):
+        res = example_reducer.classify(window_app=sys_app, window_title="")
+        assert res.category == "System"
+        assert res.app_label == "System"
+
+    craft = example_reducer.classify(window_app="Craft Anything", window_title="Doc")
+    assert craft.category == "Sonstiges"
+    assert craft.app_label == "Andere App"
+    assert craft.matched_rule is None

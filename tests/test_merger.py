@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import httpx
+import pytest
 
 from activity_tracker.aw_client import ActivityWatchClient
 from activity_tracker.merger import clamp_bucket_events, merge_events
@@ -158,3 +159,111 @@ def test_aw_client_bucket_discovery_with_mock_transport(
         "aw-watcher-web-firefox",
         "aw-watcher-web-brave",
     }
+
+
+@pytest.mark.parametrize(
+    ("window_app", "window_title", "web_bucket"),
+    [
+        ("Firefox", "YouTube — Mozilla Firefox (Privater Modus)", "aw-watcher-web-firefox"),
+        ("Firefox", "YouTube — Mozilla Firefox Private Browsing", "aw-watcher-web-firefox"),
+        ("msedge", "YouTube - InPrivate - Microsoft Edge", "aw-watcher-web-msedge"),
+        ("Google Chrome", "YouTube - Google Chrome (Incognito)", "aw-watcher-web-chrome"),
+    ],
+)
+def test_private_browsing_title_blocks_web_domain_and_audible_override(
+    reducer: PrivacyReducer,
+    window_app: str,
+    window_title: str,
+    web_bucket: str,
+) -> None:
+    t0 = datetime(2026, 12, 17, 14, 0, 0, tzinfo=timezone.utc)
+    win = [RawEvent(timestamp=t0, duration=60.0, data={"app": window_app, "title": window_title})]
+    web = {
+        web_bucket: [
+            RawEvent(
+                timestamp=t0,
+                duration=60.0,
+                data={"url": "https://www.youtube.com/watch?v=secret", "audible": True},
+            )
+        ]
+    }
+
+    active_intervals = merge_events(
+        window_events=win,
+        afk_events=[RawEvent(timestamp=t0, duration=60.0, data={"status": "not-afk"})],
+        web_events=web,
+        reducer=reducer,
+    )
+    assert len(active_intervals) == 1
+    assert active_intervals[0].category == "Browsing"
+    assert active_intervals[0].app_label == "Browser"
+    assert active_intervals[0].duration_sec == 60.0
+
+    afk_intervals = merge_events(
+        window_events=win,
+        afk_events=[RawEvent(timestamp=t0, duration=60.0, data={"status": "afk"})],
+        web_events=web,
+        reducer=reducer,
+    )
+    assert afk_intervals == []
+
+
+def test_web_event_incognito_flag_blocks_domain_and_audible_override(
+    reducer: PrivacyReducer,
+) -> None:
+    t0 = datetime(2026, 12, 17, 14, 0, 0, tzinfo=timezone.utc)
+    win = [RawEvent(timestamp=t0, duration=60.0, data={"app": "Firefox", "title": "Mozilla Firefox"})]
+    incognito_web = {
+        "aw-watcher-web-firefox": [
+            RawEvent(
+                timestamp=t0,
+                duration=60.0,
+                data={
+                    "url": "https://www.youtube.com/watch?v=secret",
+                    "audible": True,
+                    "incognito": True,
+                },
+            )
+        ]
+    }
+
+    active_intervals = merge_events(
+        window_events=win,
+        afk_events=[RawEvent(timestamp=t0, duration=60.0, data={"status": "not-afk"})],
+        web_events=incognito_web,
+        reducer=reducer,
+    )
+    assert len(active_intervals) == 1
+    assert active_intervals[0].category == "Browsing"
+    assert active_intervals[0].app_label == "Browser"
+
+    afk_intervals = merge_events(
+        window_events=win,
+        afk_events=[RawEvent(timestamp=t0, duration=60.0, data={"status": "afk"})],
+        web_events=incognito_web,
+        reducer=reducer,
+    )
+    assert afk_intervals == []
+
+    normal_web = {
+        "aw-watcher-web-firefox": [
+            RawEvent(
+                timestamp=t0,
+                duration=60.0,
+                data={
+                    "url": "https://www.youtube.com/watch?v=secret",
+                    "audible": True,
+                    "incognito": False,
+                },
+            )
+        ]
+    }
+    normal_intervals = merge_events(
+        window_events=win,
+        afk_events=[RawEvent(timestamp=t0, duration=60.0, data={"status": "not-afk"})],
+        web_events=normal_web,
+        reducer=reducer,
+    )
+    assert len(normal_intervals) == 1
+    assert normal_intervals[0].category == "Video"
+    assert normal_intervals[0].app_label == "YouTube"

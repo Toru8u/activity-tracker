@@ -8,6 +8,21 @@ from datetime import datetime, timedelta
 from activity_tracker.models import MergedInterval, RawEvent, ensure_utc
 from activity_tracker.reducer import PrivacyReducer, sanitize_app_name
 
+_PRIVATE_BROWSING_TITLE_MARKERS = (
+    "privater modus",
+    "private browsing",
+    "inprivate",
+    "incognito",
+)
+
+
+def _is_private_browsing_title(window_title: str | None) -> bool:
+    """Check in RAM whether a browser window title indicates Private Browsing."""
+    if not window_title:
+        return False
+    lowered = window_title.lower()
+    return any(marker in lowered for marker in _PRIVATE_BROWSING_TITLE_MARKERS)
+
 
 def clamp_bucket_events(
     events: Sequence[RawEvent],
@@ -188,14 +203,14 @@ def merge_events(
 
         url: str | None = None
         audible = False
-        if reducer.is_browser(window_app):
+        if reducer.is_browser(window_app) and not _is_private_browsing_title(window_title):
             active_web: list[tuple[str, RawEvent]] = []
             for bucket_id, cursor in web_cursors.items():
                 w_ev = cursor.active_at(t0)
                 if w_ev is not None:
                     active_web.append((bucket_id, w_ev))
             selected_web = _select_web_event(window_app, active_web, reducer)
-            if selected_web is not None:
+            if selected_web is not None and selected_web.data.get("incognito") is not True:
                 raw_url = selected_web.data.get("url")
                 url = str(raw_url) if raw_url is not None else None
                 audible = bool(selected_web.data.get("audible", False))
