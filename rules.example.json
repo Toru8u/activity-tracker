@@ -44,7 +44,7 @@
     },
     {
       "name": "Entwicklung",
-      "match": { "app_regex": "(?i)(code|antigravity|terminal|iterm|konsole|alacritty|kitty|flet)" },
+      "match": { "app_regex": "(?i)(code|antigravity|terminal|iterm|konsole|alacritty|kitty|flet|git-credential-manager|mintty)" },
       "category": "Entwicklung",
       "app_label": "Dev-Tools",
       "ignore_afk": false
@@ -107,7 +107,7 @@
     {
       "name": "System",
       "match": {
-        "app_regex": "(?i)^(finder|dock|systemeinstellungen|system settings|system preferences|bitwarden|securityagent|usernotificationcenter|archivierungsprogramm|archive utility|storeuid|coreservicesuiagent|explorer|dolphin|systemsettings|plasmashell|control|taskmgr)(\\.exe)?$"
+        "app_regex": "(?i)^(finder|dock|systemeinstellungen|system settings|system preferences|bitwarden|securityagent|usernotificationcenter|archivierungsprogramm|archive utility|storeuid|coreservicesuiagent|explorer|dolphin|systemsettings|plasmashell|control|taskmgr|shellexperiencehost|searchhost)(\\.exe)?$"
       },
       "category": "System",
       "app_label": "System",
