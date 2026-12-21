@@ -131,8 +131,8 @@ os_type = "macos"
 base_url = "http://127.0.0.1:5600"
 
 [storage]
-db_path = "{db_path}"
-rules_path = "{rules_path}"
+db_path = "{db_path.as_posix()}"
+rules_path = "{rules_path.as_posix()}"
 
 [processing]
 lookback_hours = 24
