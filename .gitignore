@@ -14,6 +14,8 @@ wheels/
 data/
 config.toml
 rules.json
+rules.local.json
+rules.*.local.json
 *.sqlite
 *.csv
 .DS_Store

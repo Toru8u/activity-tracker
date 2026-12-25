@@ -1,18 +1,45 @@
 # Installation auf macOS
 
-Anleitung für ActivityWatch, Browser-Plugin und den lokalen `activity-tracker`-Client unter **macOS**.
+Anleitung für Git, `uv` (inkl. Python), ActivityWatch, Browser-Plugin und den lokalen `activity-tracker`-Client unter **macOS**.
 
 ---
 
-## 1. ActivityWatch installieren
+## 1. Voraussetzungen: Git, `uv` & Python
+
+`uv` verwaltet die benötigte **Python 3.12+**-Version automatisch – eine separate Python-Installation ist nicht nötig.
+
+```bash
+# uv installieren (offizieller Installer)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+# Alternativ über Homebrew:
+# brew install uv
+
+# Terminal neu öffnen oder PATH prüfen, dann prüfen:
+uv --version
+git --version
+
+# Repository klonen
+git clone https://github.com/Toru8u/activity-tracker.git
+cd activity-tracker
+```
+
+*(Falls `git` noch nicht vorhanden ist, fordert macOS automatisch die Xcode Command Line Tools an: `xcode-select --install`.)*
+
+---
+
+## 2. ActivityWatch installieren & Autostart aktivieren
 
 1. Das aktuelle macOS-Release (`.dmg`) von <https://activitywatch.net/downloads/> herunterladen.
 2. `ActivityWatch.app` in `/Applications` ziehen und starten.
-3. Prüfen, ob ActivityWatch in der Menüleiste erscheint und im Autostart aktiviert ist (*Start at login*).
+3. Prüfen, ob ActivityWatch in der Menüleiste erscheint.
+4. **Autostart nach Neustart zuverlässig aktivieren:**
+   - **Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen** öffnen.
+   - Unter *Bei der Anmeldung öffnen* auf `+` klicken und **`ActivityWatch`** aus `/Applications` hinzufügen.
+   - Zusätzlich im ActivityWatch-Menüleisten-Icon prüfen, ob *Start at login* aktiv ist.
 
 ---
 
-## 2. Berechtigungen freigeben (wichtig!)
+## 3. Berechtigungen freigeben (wichtig!)
 
 Ohne Accessibility-Rechte kann macOS nicht auslesen, welche App gerade im Vordergrund ist:
 
@@ -22,32 +49,36 @@ Ohne Accessibility-Rechte kann macOS nicht auslesen, welche App gerade im Vorder
 
 ---
 
-## 3. Browser-Plugin (`aw-watcher-web`) installieren
+## 4. Browser-Plugin (`aw-watcher-web`) installieren
 
 Nur mit dem Browser-Plugin erkennt der Tracker Domains (z. B. `youtube.com`, `amazon.de` für Prime Video, `gemini.google.com`) und den `audible`-Status (Video läuft weiter, während Maus/Tastatur ruhen):
 
 - **Firefox / Chrome / Brave / Edge:** Offizielle Erweiterung **ActivityWatch Web Watcher** (`aw-watcher-web`) aus dem jeweiligen Add-on-Store installieren.
 - **Hinweise:**
-  - **Private/Inkognito-Fenster:** Browser-Erweiterungen sind in privaten Fenstern standardmäßig deaktiviert – dort geöffnete Seiten erscheinen dann nur als generisches `Browsing / Browser` ohne Domain-/Audible-Daten.
+  - **Private/Inkognito-Fenster:** Werden auch bei aktiven Extensions strikt als generisches `Browsing / Browser` ohne Domain-/Audible-Daten behandelt.
   - **Safari:** Hat kein offizielles `aw-watcher-web`-Plugin. Für YouTube-/Streaming-/Web-Erkennung auf macOS empfiehlt sich Firefox, Chrome, Brave oder Edge.
 
 ---
 
-## 4. Client konfigurieren & prüfen
+## 5. Client konfigurieren & prüfen
 
 ```bash
 uv sync
 cp config.example.toml config.toml
-cp rules.example.json rules.json
 ```
 
-In `config.toml` den Abschnitt `[identity]` anpassen:
+In `config.toml` den Abschnitt `[identity]` anpassen (und optional `rules_override_path` für persönliche/Familien-Regeln nutzen):
 
 ```toml
 [identity]
 person_id = "person_1"
 device_id = "macbook_p1"
 os_type = "macos"
+
+[storage]
+db_path = "./data/activity.sqlite"
+rules_path = "./rules.example.json"
+rules_override_path = "./rules.local.json"   # optional, nicht in Git
 ```
 
 Verbindung und Buckets testen:
@@ -63,7 +94,7 @@ Erwartete Ausgabe:
 
 ---
 
-## 5. Hinweise zu Akkulaufzeit & Betrieb
+## 6. Hinweise zu Akkulaufzeit & Betrieb
 
 - Unser `activity-tracker`-CLI läuft nicht dauerhaft, sondern nur kurz bei Bedarf (`sync-local`, < 1s).
 - ActivityWatch selbst verbraucht im Hintergrund sehr wenig Strom (typischerweise < 1–2 % pro Tag).

@@ -9,7 +9,8 @@ timeout_sec = 10
 
 [storage]
 db_path = "./data/activity.sqlite"
-rules_path = "./rules.json"
+rules_path = "./rules.example.json"
+rules_override_path = "./rules.local.json"   # optional: eigene/Familien-Regeln (nicht in Git)
 
 [processing]
 lookback_hours = 24              # Sicherheits-Überlappung bei lokalem Sync

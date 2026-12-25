@@ -49,10 +49,18 @@ Details zum Auswerten stehen in [TUNING_AND_RULES.md](TUNING_AND_RULES.md).
 
 ## 6. Variante B: Vollständigen Client auf Fedora einrichten
 
+`uv` verwaltet **Python 3.12+** automatisch – eine separate Python-Installation ist nicht nötig.
+
 ```bash
+# Git & uv installieren (falls noch nicht vorhanden)
+sudo dnf install git
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Terminal neu öffnen, dann Repository klonen & einrichten
+git clone https://github.com/Toru8u/activity-tracker.git
+cd activity-tracker
 uv sync
 cp config.example.toml config.toml
-cp rules.example.json rules.json
 ```
 
 In `config.toml` anpassen:
@@ -62,6 +70,11 @@ In `config.toml` anpassen:
 person_id = "person_1"
 device_id = "fedora_kde"
 os_type = "linux"
+
+[storage]
+db_path = "./data/activity.sqlite"
+rules_path = "./rules.example.json"
+rules_override_path = "./rules.local.json"   # optional, nicht in Git
 ```
 
 Verifikation:

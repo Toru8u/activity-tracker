@@ -1,12 +1,15 @@
-# Regelwerk (`rules.json`) & Tuning-Skript
+# Regelwerk (`rules.example.json` + `rules.local.json`) & Tuning-Skript
 
-Diese Anleitung erklärt die Funktionsweise der Regeln in `rules.example.json` / `rules.json` sowie den Workflow mit dem autarken Kollektor-Skript [scripts/collect_tuning_report.py](../scripts/collect_tuning_report.py).
+Diese Anleitung erklärt das 2-Schichten-Regelwerk (`rules.example.json` als öffentliche Basis + optionales privates Overlay `rules.local.json`) sowie den Workflow mit dem autarken Kollektor-Skript [scripts/collect_tuning_report.py](../scripts/collect_tuning_report.py).
 
 ---
 
-## 1. Wie Regeln ausgewertet werden (First-Match-Wins)
+## 1. Wie Regeln ausgewertet werden (2 Schichten, First-Match-Wins)
 
-Die Regeln in `rules.json` werden strikt **von oben nach unten** geprüft – die erste passende Regel gewinnt:
+1. **Lokales / Familien-Overlay (`rules_override_path`, z. B. `rules.local.json`, nicht in Git):** Wird *immer zuerst* ausgewertet. Ist die Datei nicht vorhanden, wird sie einfach übersprungen.
+2. **Öffentliche Basis (`rules_path`, Standard `rules.example.json`):** Enthält generische Regeln für gängige macOS-/Windows-/Linux-Programme und Webdienste – inklusive `Browser Fallback` und `Sonstiges` am Ende.
+
+Innerhalb des kombinierten Regelwerks gewinnt strikt die **erste passende Regel**:
 
 1. **`ignore_apps`:** Sperrbildschirm-/System-Apps (`loginwindow`, `lockapp`, `screensaverengine`, `kscreenlocker`) werden vorab komplett verworfen.
 2. **Spezifische Domain-/App-Regeln:**
@@ -17,7 +20,25 @@ Die Regeln in `rules.json` werden strikt **von oben nach unten** geprüft – di
 3. **Browser-Fallback:** `is_browser: true` fängt alle übrigen Webseiten datenschutzfreundlich als `Browsing / Browser` ab.
 4. **Globaler Fallback:** Alles Unbekannte landet als `Sonstiges / Andere App`.
 
-> **Wichtig:** Änderungen an den gemeinsamen Regeln immer zuerst in [rules.example.json](../rules.example.json) pflegen und danach in die lokale `rules.json` übernehmen.
+### Minimales Beispiel für `rules.local.json`
+
+Eigene Spiele oder private Dienste legst du einfach in `rules.local.json` ab (steht in `.gitignore`, überlebt jedes `git pull` ohne Merge-Konflikte):
+
+```json
+{
+  "version": 1,
+  "rules": [
+    {
+      "name": "Eigenes Spiel",
+      "match": { "app_regex": "(?i)^mein-spiel(\\.exe)?$" },
+      "category": "Gaming",
+      "app_label_from": "clean_app",
+      "app_label": "Game",
+      "ignore_afk": true
+    }
+  ]
+}
+```
 
 ---
 
@@ -60,7 +81,7 @@ python3 collect_tuning_report.py --hours 24
 2. **Bericht erzeugen:**
    - Ohne Repo: `python3 collect_tuning_report.py --hours 48 --out <geraet>_tuning.json`
    - Mit Repo: `uv run activity-tracker doctor --show-unmatched --hours 48`
-3. **Regeln erweitern:** Neue App-/Domain-Regeln in [rules.example.json](../rules.example.json) ergänzen und nach `rules.json` kopieren.
+3. **Regeln erweitern:** Allgemeine App-/Domain-Regeln in [rules.example.json](../rules.example.json) ergänzen; persönliche oder familienspezifische Regeln in die lokale `rules.local.json` legen.
 4. **Tests & lokaler Re-Sync:**
    ```bash
    uv run pytest -v

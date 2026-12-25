@@ -35,7 +35,8 @@ class StorageConfig(BaseModel):
     """Local file paths for SQLite storage and privacy reduction rules."""
 
     db_path: Path = Path("./data/activity.sqlite")
-    rules_path: Path = Path("./rules.json")
+    rules_path: Path = Path("./rules.example.json")
+    rules_override_path: Path | None = None
 
 
 class ProcessingConfig(BaseModel):
@@ -73,12 +74,60 @@ def load_config(path: Path) -> AppConfig:
         config.storage.db_path = (base_dir / config.storage.db_path).resolve()
     if not config.storage.rules_path.is_absolute():
         config.storage.rules_path = (base_dir / config.storage.rules_path).resolve()
+    if (
+        config.storage.rules_override_path is not None
+        and not config.storage.rules_override_path.is_absolute()
+    ):
+        config.storage.rules_override_path = (
+            base_dir / config.storage.rules_override_path
+        ).resolve()
     return config
 
 
 def load_rules(path: Path) -> RulesConfig:
-    """Load and validate rules.json."""
+    """Load and validate a single rules JSON file."""
     resolved_path = path.expanduser().resolve()
     with resolved_path.open("r", encoding="utf-8") as fh:
         raw = json.load(fh)
     return RulesConfig.model_validate(raw)
+
+
+def _merge_unique_strings(base: list[str], override: list[str]) -> list[str]:
+    merged = list(base)
+    seen = {item.strip().lower() for item in merged if item.strip()}
+    for item in override:
+        key = item.strip().lower()
+        if key and key not in seen:
+            merged.append(item)
+            seen.add(key)
+    return merged
+
+
+def merge_rules_configs(base: RulesConfig, override: RulesConfig) -> RulesConfig:
+    """Merge an optional local/family rules overlay on top of a base ruleset.
+
+    Override rules are evaluated first (before base rules and before browser fallback).
+    """
+    fallback = override.fallback if "fallback" in override.model_fields_set else base.fallback
+    return RulesConfig(
+        version=max(base.version, override.version),
+        browsers=_merge_unique_strings(base.browsers, override.browsers),
+        ignore_apps=_merge_unique_strings(base.ignore_apps, override.ignore_apps),
+        rules=[*override.rules, *base.rules],
+        fallback=fallback,
+    )
+
+
+def load_effective_rules(
+    base_path: Path,
+    override_path: Path | None = None,
+) -> tuple[RulesConfig, bool]:
+    """Load base rules and optionally merge a local overlay file if it exists.
+
+    Returns (rules_config, override_loaded).
+    """
+    base = load_rules(base_path)
+    if override_path is not None and override_path.exists():
+        override = load_rules(override_path)
+        return merge_rules_configs(base, override), True
+    return base, False

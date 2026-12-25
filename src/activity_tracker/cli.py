@@ -10,7 +10,7 @@ import typer
 
 from activity_tracker.aggregator import aggregate_slices, floor_to_slice
 from activity_tracker.aw_client import ActivityWatchClient, ActivityWatchError
-from activity_tracker.config import AppConfig, load_config, load_rules
+from activity_tracker.config import AppConfig, load_config, load_effective_rules
 from activity_tracker.merger import merge_events
 from activity_tracker.models import RulesConfig
 from activity_tracker.reducer import PrivacyReducer
@@ -49,19 +49,26 @@ def _load_app_config(config_path: Path) -> AppConfig:
         raise typer.Exit(code=1) from exc
 
 
-def _load_app_rules(rules_path: Path) -> RulesConfig:
+def _load_app_rules(
+    rules_path: Path,
+    override_path: Path | None = None,
+) -> tuple[RulesConfig, bool]:
     if not rules_path.exists():
         typer.secho(
-            f"Regeldatei nicht gefunden: {rules_path} "
-            "(Tipp: cp rules.example.json rules.json)",
+            f"Regeldatei nicht gefunden: {rules_path}",
             fg=typer.colors.RED,
             err=True,
         )
         raise typer.Exit(code=1)
     try:
-        return load_rules(rules_path)
+        return load_effective_rules(rules_path, override_path)
     except Exception as exc:
-        typer.secho(f"Fehler in {rules_path}: {exc}", fg=typer.colors.RED, err=True)
+        typer.secho(
+            f"Fehler beim Laden der Regeln ({rules_path}"
+            f"{f' / {override_path}' if override_path else ''}): {exc}",
+            fg=typer.colors.RED,
+            err=True,
+        )
         raise typer.Exit(code=1) from exc
 
 
@@ -87,7 +94,7 @@ def sync_local(
 ) -> None:
     """Daten von ActivityWatch holen, lokal reduzieren und idempotent in SQLite speichern."""
     cfg = _load_app_config(config)
-    rules = _load_app_rules(cfg.storage.rules_path)
+    rules, _ = _load_app_rules(cfg.storage.rules_path, cfg.storage.rules_override_path)
     reducer = PrivacyReducer(rules)
 
     lookback = hours if hours is not None else cfg.processing.lookback_hours
@@ -291,14 +298,28 @@ def doctor(
 ) -> None:
     """Prüft Konfiguration, ActivityWatch-Erreichbarkeit, Buckets und Regel-Abdeckung."""
     cfg = _load_app_config(config)
-    rules = _load_app_rules(cfg.storage.rules_path)
+    rules, override_loaded = _load_app_rules(
+        cfg.storage.rules_path,
+        cfg.storage.rules_override_path,
+    )
     reducer = PrivacyReducer(rules)
 
     typer.echo(
         f"Konfiguration OK: person_id={cfg.identity.person_id}, "
         f"device_id={cfg.identity.device_id}, os={cfg.identity.os_type}"
     )
-    typer.echo(f"Regelwerk OK: {len(rules.rules)} Regeln aus {cfg.storage.rules_path}")
+    if override_loaded:
+        typer.echo(
+            f"Regelwerk OK: {len(rules.rules)} Regeln aus {cfg.storage.rules_path} "
+            f"+ Overlay {cfg.storage.rules_override_path}"
+        )
+    elif cfg.storage.rules_override_path is not None:
+        typer.echo(
+            f"Regelwerk OK: {len(rules.rules)} Regeln aus {cfg.storage.rules_path} "
+            f"(Overlay {cfg.storage.rules_override_path} optional, nicht vorhanden)"
+        )
+    else:
+        typer.echo(f"Regelwerk OK: {len(rules.rules)} Regeln aus {cfg.storage.rules_path}")
     typer.echo(f"ActivityWatch URL: {cfg.activitywatch.base_url}")
 
     end = datetime.now(timezone.utc)

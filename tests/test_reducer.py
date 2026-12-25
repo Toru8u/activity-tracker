@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from activity_tracker.config import load_rules
+from activity_tracker.config import load_effective_rules, load_rules, merge_rules_configs
 from activity_tracker.reducer import PrivacyReducer, extract_domain, sanitize_app_name
 
 
@@ -126,17 +126,10 @@ def test_example_rules_audible_streaming_llm_home_assistant_and_system() -> None
 
     gh = example_reducer.classify(
         window_app="Firefox",
-        url="https://github.com/Toru8u/activity-tracker/settings",
+        url="https://github.com/example-org/activity-tracker/settings",
     )
     assert gh.category == "Entwicklung"
     assert gh.app_label == "GitHub / Dev-Web"
-
-    rpg_pages = example_reducer.classify(
-        window_app="Firefox",
-        url="https://toru8u.github.io/docs/",
-    )
-    assert rpg_pages.category == "Unterhaltung"
-    assert rpg_pages.app_label == "RPG / Gaming"
 
     gh_pages = example_reducer.classify(
         window_app="Firefox",
@@ -170,13 +163,9 @@ def test_example_rules_audible_streaming_llm_home_assistant_and_system() -> None
         assert res.category == "System"
         assert res.app_label == "System"
 
-    avr = example_reducer.classify(window_app="AVR Remote", window_title="")
-    assert avr.category == "Unterhaltung"
-    assert avr.app_label == "AVR Remote"
-
     jitsi = example_reducer.classify(
         window_app="Firefox",
-        url="https://meet.ffmuc.net/room",
+        url="https://meet.jit.si/room",
     )
     assert jitsi.category == "Kommunikation"
     assert jitsi.app_label == "Videocall"
@@ -184,7 +173,7 @@ def test_example_rules_audible_streaming_llm_home_assistant_and_system() -> None
 
     cal = example_reducer.classify(
         window_app="Firefox",
-        url="https://kalender.digital/abc",
+        url="https://calendar.google.com/calendar/u/0/r",
     )
     assert cal.category == "Produktivität"
     assert cal.app_label == "Kalender"
@@ -213,7 +202,7 @@ def test_example_rules_new_app_mappings() -> None:
     assert podcasts.category == "Unterhaltung"
     assert podcasts.app_label == "Podcasts"
 
-    for task_app in ("Einkaufsliste", "Todoist"):
+    for task_app in ("Erinnerungen", "Todoist"):
         res = example_reducer.classify(window_app=task_app, window_title="Liste")
         assert res.category == "Produktivität"
         assert res.app_label == "Aufgaben & Listen"
@@ -236,7 +225,96 @@ def test_example_rules_new_app_mappings() -> None:
         assert res.category == "System"
         assert res.app_label == "System"
 
-    craft = example_reducer.classify(window_app="Craft Anything", window_title="Doc")
-    assert craft.category == "Sonstiges"
-    assert craft.app_label == "Andere App"
-    assert craft.matched_rule is None
+    custom = example_reducer.classify(window_app="UnknownCustomApp", window_title="Doc")
+    assert custom.category == "Sonstiges"
+    assert custom.app_label == "Andere App"
+    assert custom.matched_rule is None
+
+
+def test_rules_override_precedence_and_optional_missing(tmp_path: Path) -> None:
+    import json
+
+    base_path = Path(__file__).resolve().parents[1] / "rules.example.json"
+    missing_override = tmp_path / "rules.local.json"
+
+    base_only, loaded = load_effective_rules(base_path, missing_override)
+    assert loaded is False
+    assert len(base_only.rules) > 0
+
+    override_path = tmp_path / "rules.local.json"
+    override_path.write_text(
+        json.dumps(
+            {
+                "rules": [
+                    {
+                        "name": "Custom Web Game",
+                        "match": {"domain_regex": r"(^|\.)my-game\.github\.io$"},
+                        "category": "Unterhaltung",
+                        "app_label": "RPG / Gaming",
+                        "ignore_afk": False,
+                    },
+                    {
+                        "name": "Custom Game",
+                        "match": {"app_regex": r"(?i)\bgta5\b"},
+                        "category": "Gaming",
+                        "app_label_from": "clean_app",
+                        "app_label": "Game",
+                        "ignore_afk": True,
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    merged, loaded = load_effective_rules(base_path, override_path)
+    assert loaded is True
+    assert merged.browsers == base_only.browsers
+    assert merged.ignore_apps == base_only.ignore_apps
+    assert merged.fallback == base_only.fallback
+    assert len(merged.rules) == len(base_only.rules) + 2
+
+    merged_reducer = PrivacyReducer(merged)
+    web_game = merged_reducer.classify(
+        window_app="Firefox",
+        url="https://my-game.github.io/play",
+    )
+    assert web_game.category == "Unterhaltung"
+    assert web_game.app_label == "RPG / Gaming"
+
+    gh_pages = merged_reducer.classify(
+        window_app="Firefox",
+        url="https://other-project.github.io/docs/",
+    )
+    assert gh_pages.category == "Entwicklung"
+    assert gh_pages.app_label == "GitHub / Dev-Web"
+
+    gta = merged_reducer.classify(window_app="GTA5.exe", window_title="Story Mode")
+    assert gta.category == "Gaming"
+    assert gta.app_label == "GTA5"
+    assert gta.ignore_afk is True
+
+    # Explicit fallback override and union of browsers/ignore_apps
+    override_full = load_rules(
+        _write_json(
+            tmp_path / "override_full.json",
+            {
+                "browsers": ["vivaldi", "Firefox"],
+                "ignore_apps": ["customlock"],
+                "rules": [],
+                "fallback": {"category": "Unbekannt", "app_label": "Offen", "ignore_afk": False},
+            },
+        )
+    )
+    combined = merge_rules_configs(base_only, override_full)
+    assert "vivaldi" in combined.browsers
+    assert sum(1 for b in combined.browsers if b.lower() == "firefox") == 1
+    assert "customlock" in combined.ignore_apps
+    assert combined.fallback.category == "Unbekannt"
+
+
+def _write_json(path: Path, data: dict) -> Path:
+    import json
+
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path

@@ -13,17 +13,20 @@ Freiwilliges, vertrauensbasiertes Nutzungs-Tracking über **macOS**, **Linux (Fe
 
 ---
 
-## Quickstart (lokaler Client – Schritt 1)
+## Quickstart (lokaler Client – Phase 1)
 
-Voraussetzung: **Python 3.12+**, [`uv`](https://docs.astral.sh/uv/) und ein lokal laufendes **ActivityWatch** (siehe OS-Anleitungen unten).
+Voraussetzung: [`uv`](https://docs.astral.sh/uv/) (lädt passendes **Python 3.12+** automatisch herunter), **Git** und ein lokal laufendes **ActivityWatch** (siehe OS-Anleitungen unten).
 
 ```bash
-# 1. Abhängigkeiten installieren
+# 1. Repository klonen & Abhängigkeiten installieren
+git clone https://github.com/Toru8u/activity-tracker.git
+cd activity-tracker
 uv sync
 
-# 2. Lokale Konfiguration und Regelwerk anlegen (nicht in Git)
+# 2. Lokale Konfiguration anlegen (nicht in Git)
 cp config.example.toml config.toml
-cp rules.example.json rules.json
+# rules.example.json wird direkt als Basis-Regelwerk genutzt.
+# Optional für eigene/Familien-Regeln: rules.local.json anlegen (nicht in Git).
 
 # 3. Verbindung, Buckets und nicht gematchte Apps prüfen
 uv run activity-tracker doctor --show-unmatched

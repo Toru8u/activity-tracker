@@ -1,15 +1,38 @@
 # Installation auf Windows (inkl. Shared-PC mit 2 Benutzern)
 
-Anleitung für **Windows 10/11** – inklusive Port-Trennung für einen gemeinsam genutzten PC mit **2 getrennten Windows-Benutzerkonten**.
+Anleitung für Git, `uv` (inkl. Python) und **Windows 10/11** – inklusive Port-Trennung für einen gemeinsam genutzten PC mit **2 getrennten Windows-Benutzerkonten**.
 
 ---
 
-## 1. Standard-Installation (Benutzerkonto 1 – Port `5600`)
+## 1. Voraussetzungen: Git, `uv` & Python
+
+`uv` verwaltet **Python 3.12+** automatisch – eine separate Python-Installation ist nicht erforderlich. In **PowerShell** ausführen:
+
+```powershell
+# Git installieren (falls noch nicht vorhanden)
+winget install --id Git.Git -e --source winget
+
+# uv installieren (offizieller Installer)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+# PowerShell neu öffnen, dann prüfen:
+uv --version
+git --version
+
+# Repository klonen & Abhängigkeiten installieren
+git clone https://github.com/Toru8u/activity-tracker.git
+cd activity-tracker
+uv sync
+```
+
+---
+
+## 2. Standard-Installation (Benutzerkonto 1 – Port `5600`)
 
 1. Windows-Installer (`.exe`) von <https://activitywatch.net/downloads/> im Benutzerkonto von Person 1 installieren und starten.
 2. Im genutzten Browser (Firefox / Chrome / Edge / Brave) die Extension **ActivityWatch Web Watcher** (`aw-watcher-web`) installieren.
 3. Prüfen, ob ActivityWatch beim Windows-Login automatisch startet (Task-Manager → *Autostart*).
-4. Client konfigurieren:
+4. Client konfigurieren (`Copy-Item config.example.toml config.toml`):
    ```toml
    [identity]
    person_id = "person_1"
@@ -18,11 +41,16 @@ Anleitung für **Windows 10/11** – inklusive Port-Trennung für einen gemeinsa
 
    [activitywatch]
    base_url = "http://127.0.0.1:5600"
+
+   [storage]
+   db_path = "./data/activity.sqlite"
+   rules_path = "./rules.example.json"
+   rules_override_path = "./rules.local.json"   # optional, nicht in Git
    ```
 
 ---
 
-## 2. Zweites Benutzerkonto (Shared PC – Port `5601`)
+## 3. Zweites Benutzerkonto (Shared PC – Port `5601`)
 
 Beim schnellen Windows-Benutzerwechsel bleiben Prozesse von Konto 1 oft aktiv. Wenn Konto 2 ebenfalls Port `5600` verwendet, schlägt der Start von `aw-server` fehl oder Daten landen im falschen Konto. Deshalb bekommt **Konto 2 einen eigenen Port (`5601`)**:
 
@@ -54,6 +82,11 @@ Im Windows-Benutzerkonto von **Person 2** ActivityWatch installieren, danach kom
 
    [activitywatch]
    base_url = "http://127.0.0.1:5601"
+
+   [storage]
+   db_path = "./data/activity.sqlite"
+   rules_path = "./rules.example.json"
+   rules_override_path = "./rules.local.json"   # optional, nicht in Git
    ```
 
 5. ActivityWatch in Konto 2 wieder starten und prüfen:
@@ -64,8 +97,8 @@ Im Windows-Benutzerkonto von **Person 2** ActivityWatch installieren, danach kom
 
 ---
 
-## 3. Hinweise zu Gaming & Steam unter Windows
+## 4. Hinweise zu Gaming & Steam unter Windows
 
 - **Steam-Launcher vs. echtes Spiel:** Der Steam-Client (`steam.exe`, `steamwebhelper.exe`) wird als `Gaming-Launcher / Steam-Client` gezählt (`ignore_afk = false`) – läuft er nur im Hintergrund oder bei AFK, zählt er **nicht**.
 - **Gamepad-/Controller-Spiele:** Weil Controller-Eingaben von `aw-watcher-afk` oft nicht als Maus-/Tastatur-Aktivität erkannt werden, brauchen Spiele eine Regel mit `"ignore_afk": true`.
-- **Neue Spiele ergänzen:** Nach einer Spielsession einfach `uv run activity-tracker doctor --show-unmatched` (oder `collect_tuning_report.py`) ausführen – dort erscheint der saubere Prozessname (ohne `.exe` und ohne Fenstertitel) inklusive `afk_sec`, sodass man ihn gezielt in `rules.json` aufnehmen kann.
+- **Neue Spiele ergänzen:** Nach einer Spielsession einfach `uv run activity-tracker doctor --show-unmatched` (oder `collect_tuning_report.py`) ausführen – dort erscheint der saubere Prozessname (ohne `.exe` und ohne Fenstertitel) inklusive `afk_sec`, sodass man ihn gezielt in `rules.local.json` (Overlay) aufnehmen kann.

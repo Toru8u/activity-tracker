@@ -57,13 +57,6 @@
       "ignore_afk": false
     },
     {
-      "name": "RPG / Web-Gaming",
-      "match": { "domain_regex": "(^|\\.)toru8u\\.github\\.io$" },
-      "category": "Unterhaltung",
-      "app_label": "RPG / Gaming",
-      "ignore_afk": false
-    },
-    {
       "name": "Entwicklung (Web)",
       "match": {
         "domain_regex": "(^|\\.)(github\\.com|github\\.io|gitlab\\.com|codeberg\\.org|stackoverflow\\.com)$"
@@ -82,7 +75,7 @@
     {
       "name": "Videocalls (Jitsi & Co.)",
       "match": {
-        "domain_regex": "(^|\\.)(meet\\.ffmuc\\.net|meet\\.jit\\.si|meet\\.google\\.com|zoom\\.us|teams\\.microsoft\\.com|whereby\\.com)$"
+        "domain_regex": "(^|\\.)(meet\\.jit\\.si|meet\\.google\\.com|zoom\\.us|teams\\.microsoft\\.com|whereby\\.com)$"
       },
       "category": "Kommunikation",
       "app_label": "Videocall",
@@ -97,7 +90,7 @@
     },
     {
       "name": "Aufgaben & Listen",
-      "match": { "app_regex": "(?i)\\b(einkaufsliste|todoist)\\b" },
+      "match": { "app_regex": "(?i)\\b(todoist|erinnerungen|reminders|ticktick)\\b" },
       "category": "Produktivität",
       "app_label": "Aufgaben & Listen",
       "ignore_afk": false
@@ -120,7 +113,7 @@
     },
     {
       "name": "Kalender",
-      "match": { "domain_regex": "(^|\\.)(kalender\\.digital|calendar\\.google\\.com)$" },
+      "match": { "domain_regex": "(^|\\.)(calendar\\.google\\.com|outlook\\.live\\.com|calendar\\.proton\\.me)$" },
       "category": "Produktivität",
       "app_label": "Kalender",
       "ignore_afk": false
@@ -139,13 +132,6 @@
       "match": { "app_regex": "(?i)\\bhome[ -]?assistant\\b" },
       "category": "Produktivität",
       "app_label": "Home Assistant",
-      "ignore_afk": false
-    },
-    {
-      "name": "AVR Remote",
-      "match": { "app_regex": "(?i)\\bavr[ -]?remote\\b" },
-      "category": "Unterhaltung",
-      "app_label": "AVR Remote",
       "ignore_afk": false
     },
     {
