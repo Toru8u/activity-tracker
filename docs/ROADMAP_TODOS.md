@@ -23,9 +23,12 @@
 
 ## Phase 2 – Familien-Workflow, Lücken-Export & API-Vertrag
 
+- [x] **Basis-Regeln im Paket gebündelt (`src/activity_tracker/default_rules.json`):** Git-freie Installation per `uv tool install .../main.zip` funktioniert direkt ohne `rules.example.json` daneben.
+- [x] **Lücken-Export (`activity-tracker export-gaps`):** Eigenständiger Offline-HTML/JS-Editor (inkl. Vorschlägen, optionalem `--include-domains` Opt-in, Dark/Light-Mode und Zielformat-JSON-Export) sowie `--format json`.
+- [x] **Regel-Zusammenführung (`activity-tracker merge-rules`):** Validiert und führt `rules_proposal_*.json` duplikatfrei inkl. Konflikterkennung in `rules.local.json` (z. B. auf internem File-Share) ein.
+- [x] **Schnittstellen-Vertrag ([API_CONTRACT.md](API_CONTRACT.md)):** Festes JSON-Schema für `POST /api/v1/slices/batch` (inkl. Replace-Window), `GET /api/v1/rules` (ETag) und Token-Auth dokumentiert.
+- [x] **Installations- & File-Share-Doku:** `uv tool install` (ohne Git) und gemounteter `rules_override_path` in README und OS-Anleitungen dokumentiert.
 - [ ] **Fedora KDE / Wayland testen:** ActivityWatch >= v0.14.2 + `awatcher` + KWin-Skript + Firefox-Plugin einrichten ([INSTALL_FEDORA.md](INSTALL_FEDORA.md)).
-- [ ] **Lücken-Export (`activity-tracker export-gaps`):** Erzeugt eine bearbeitbare Übersicht nicht gematchter Apps (inkl. Laufzeit, AFK-Anteil und optionaler Wunsch-Zuordnung) sowie *nur auf expliziten Opt-in* Top-Domains aus `Browsing / Browser`. Familienmitglieder prüfen/kürzen die Datei vor dem Versenden.
-- [ ] **Schnittstellen-Vertrag (API-Contract):** Festes JSON-Schema für `POST /api/v1/slices/batch` (inkl. Replace-Window) und `GET /api/v1/rules` dokumentieren, bevor der Server gebaut wird.
 - [ ] **Sync zunächst manuell halten:** Automatischen Hintergrund-Sync (`launchd` / Aufgabenplanung / `systemd --user`) erst später optional über `install-schedule` aktivieren, sobald Regeln und Workflow sitzen.
 
 ---

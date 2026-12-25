@@ -4,26 +4,27 @@ Anleitung für Git, `uv` (inkl. Python) und **Windows 10/11** – inklusive Port
 
 ---
 
-## 1. Voraussetzungen: Git, `uv` & Python
+## 1. Voraussetzungen: `uv` & Python (ohne Git möglich)
 
 `uv` verwaltet **Python 3.12+** automatisch – eine separate Python-Installation ist nicht erforderlich. In **PowerShell** ausführen:
 
 ```powershell
-# Git installieren (falls noch nicht vorhanden)
-winget install --id Git.Git -e --source winget
-
 # uv installieren (offizieller Installer)
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 
 # PowerShell neu öffnen, dann prüfen:
 uv --version
-git --version
 
-# Repository klonen & Abhängigkeiten installieren
-git clone https://github.com/Toru8u/activity-tracker.git
-cd activity-tracker
-uv sync
+# Option A (empfohlen ohne Git): Client direkt von GitHub installieren
+uv tool install https://github.com/Toru8u/activity-tracker/archive/refs/heads/main.zip
+
+# Option B (mit Git, für Entwicklung/Tests):
+# winget install --id Git.Git -e --source winget
+# git clone https://github.com/Toru8u/activity-tracker.git
+# cd activity-tracker; uv sync
 ```
+
+*(Die Standard-Regeln sind direkt im Paket enthalten – `git` wird für den normalen Betrieb nicht benötigt.)*
 
 ---
 
@@ -32,7 +33,7 @@ uv sync
 1. Windows-Installer (`.exe`) von <https://activitywatch.net/downloads/> im Benutzerkonto von Person 1 installieren und starten.
 2. Im genutzten Browser (Firefox / Chrome / Edge / Brave) die Extension **ActivityWatch Web Watcher** (`aw-watcher-web`) installieren.
 3. Prüfen, ob ActivityWatch beim Windows-Login automatisch startet (Task-Manager → *Autostart*).
-4. Client konfigurieren (`Copy-Item config.example.toml config.toml`):
+4. Client konfigurieren (`config.toml` anlegen; bei `uv tool install` reicht ein eigener Ordner wie `%USERPROFILE%\activity-tracker\`):
    ```toml
    [identity]
    person_id = "person_1"
@@ -44,8 +45,9 @@ uv sync
 
    [storage]
    db_path = "./data/activity.sqlite"
-   rules_path = "./rules.example.json"
-   rules_override_path = "./rules.local.json"   # optional, nicht in Git
+   # Basis-Regeln kommen automatisch aus dem Paket.
+   # Optional: lokale Datei ODER gemounteter File-Share (z. B. "Z:/activity-tracker/rules.local.json")
+   rules_override_path = "Z:/activity-tracker/rules.local.json"
    ```
 
 ---
@@ -85,13 +87,15 @@ Im Windows-Benutzerkonto von **Person 2** ActivityWatch installieren, danach kom
 
    [storage]
    db_path = "./data/activity.sqlite"
-   rules_path = "./rules.example.json"
-   rules_override_path = "./rules.local.json"   # optional, nicht in Git
+   # Basis-Regeln kommen automatisch aus dem Paket.
+   rules_override_path = "Z:/activity-tracker/rules.local.json"
    ```
 
 5. ActivityWatch in Konto 2 wieder starten und prüfen:
    ```powershell
-   uv run activity-tracker doctor --show-unmatched
+   # Bei Option A (uv tool install):
+   activity-tracker doctor --show-unmatched
+   # Bei Option B (Git-Checkout): uv run activity-tracker doctor --show-unmatched
    ```
    *(Falls du zunächst nur `collect_tuning_report.py` nutzt: `python scripts\collect_tuning_report.py --url http://127.0.0.1:5601 --hours 48 --out win_p2_tuning.json`.)*
 

@@ -52,15 +52,16 @@ Details zum Auswerten stehen in [TUNING_AND_RULES.md](TUNING_AND_RULES.md).
 `uv` verwaltet **Python 3.12+** automatisch – eine separate Python-Installation ist nicht nötig.
 
 ```bash
-# Git & uv installieren (falls noch nicht vorhanden)
-sudo dnf install git
+# uv installieren (falls noch nicht vorhanden)
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
-# Terminal neu öffnen, dann Repository klonen & einrichten
-git clone https://github.com/Toru8u/activity-tracker.git
-cd activity-tracker
-uv sync
-cp config.example.toml config.toml
+# Terminal neu öffnen, dann Option A (ohne Git) direkt installieren:
+uv tool install https://github.com/Toru8u/activity-tracker/archive/refs/heads/main.zip
+
+# Alternative Option B (mit Git, für Entwicklung/Tests):
+# sudo dnf install git
+# git clone https://github.com/Toru8u/activity-tracker.git
+# cd activity-tracker && uv sync
 ```
 
 In `config.toml` anpassen:
@@ -73,14 +74,17 @@ os_type = "linux"
 
 [storage]
 db_path = "./data/activity.sqlite"
-rules_path = "./rules.example.json"
-rules_override_path = "./rules.local.json"   # optional, nicht in Git
+# Basis-Regeln kommen automatisch aus dem Paket.
+# Optional: lokale Datei ODER gemounteter File-Share:
+rules_override_path = "/mnt/familie/activity-tracker/rules.local.json"
 ```
 
 Verifikation:
 
 ```bash
-uv run activity-tracker doctor --show-unmatched
+# Option A (uv tool install):
+activity-tracker doctor --show-unmatched
+# Option B (Git-Checkout): uv run activity-tracker doctor --show-unmatched
 ```
 
 `Window (currentwindow)` muss einen Bucket (z. B. `aw-watcher-window_...` oder `aw-awatcher_...`) mit Events `> 0` melden. Erscheinen `0` Window-Events, gibt `doctor` automatisch den Wayland/`awatcher`-Hinweis aus.

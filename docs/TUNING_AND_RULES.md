@@ -75,13 +75,42 @@ python3 collect_tuning_report.py --hours 24
 
 ---
 
-## 3. Workflow fürs Regel-Fine-Tuning über mehrere Rechner
+## 3. Familien-Workflow mit Offline-HTML-Editor (`export-gaps` → File-Share → `merge-rules`)
+
+Ohne Server und ohne Git lässt sich das gemeinsame Familien-Regelwerk bequem über einen internen File-Share pflegen:
+
+1. **Auf jedem Familienrechner Lücken prüfen:**
+   ```bash
+   activity-tracker export-gaps --hours 72
+   # Optional inkl. Top-Domains aus "Browsing / Browser" (nur Hostnamen, ohne private Fenster):
+   activity-tracker export-gaps --hours 72 --include-domains
+   ```
+   Dadurch entsteht eine **100 % offline nutzbare HTML-Datei** (`gaps_review_<device_id>.html`).
+2. **Im Browser prüfen & anpassen:**
+   - Unerwünschte Zeilen einfach abwählen (nur angehakte Zeilen mit Kategorie werden exportiert).
+   - Automatische Vorschläge (z. B. hoher AFK-Anteil → `Gaming` + `ignore_afk`) kontrollieren oder per Dropdown eigene Kategorie/Label vergeben.
+   - Klick auf **„Regel-Vorschlag speichern (JSON)“** lädt `rules_proposal_<device_id>.json` im exakten `rules.local.json`-Zielformat herunter.
+3. **Rückgabe per internem File-Share:** Die kleine JSON-Datei in einen Sammelordner (z. B. `vorschlaege/`) auf dem internen File-Share legen.
+4. **Zentral zusammenführen (`merge-rules`):**
+   ```bash
+   # Erst als Vorschau prüfen:
+   activity-tracker merge-rules /pfad/zum/share/rules.local.json /pfad/zum/share/vorschlaege/rules_proposal_*.json --dry-run
+
+   # Dann validiert & duplikatfrei übernehmen:
+   activity-tracker merge-rules /pfad/zum/share/rules.local.json /pfad/zum/share/vorschlaege/rules_proposal_*.json
+   ```
+   *(Konflikte – gleicher Matcher, andere Kategorie – werden gemeldet und nicht still überschrieben.)*
+5. **Verteilung:** Zeigt `rules_override_path` in jeder `config.toml` direkt auf den gemounteten Share-Pfad, nutzen alle Geräte beim nächsten `sync-local` automatisch die neuen Regeln. Allgemeine Regeln können zusätzlich in `rules.example.json` (und `src/activity_tracker/default_rules.json`) übernommen werden.
+
+---
+
+## 4. Entwickler-Workflow (mit Git & `pytest`)
 
 1. **Daten sammeln:** 1–2 Tage regulär auf macOS, Fedora und/oder Windows arbeiten.
 2. **Bericht erzeugen:**
    - Ohne Repo: `python3 collect_tuning_report.py --hours 48 --out <geraet>_tuning.json`
    - Mit Repo: `uv run activity-tracker doctor --show-unmatched --hours 48`
-3. **Regeln erweitern:** Allgemeine App-/Domain-Regeln in [rules.example.json](../rules.example.json) ergänzen; persönliche oder familienspezifische Regeln in die lokale `rules.local.json` legen.
+3. **Regeln erweitern:** Allgemeine App-/Domain-Regeln in [rules.example.json](../rules.example.json) **und** [src/activity_tracker/default_rules.json](../src/activity_tracker/default_rules.json) ergänzen; persönliche oder familienspezifische Regeln in die lokale `rules.local.json` legen.
 4. **Tests & lokaler Re-Sync:**
    ```bash
    uv run pytest -v

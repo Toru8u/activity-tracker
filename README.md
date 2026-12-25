@@ -13,9 +13,34 @@ Freiwilliges, vertrauensbasiertes Nutzungs-Tracking über **macOS**, **Linux (Fe
 
 ---
 
-## Quickstart (lokaler Client – Phase 1)
+## Quickstart (lokaler Client)
 
-Voraussetzung: [`uv`](https://docs.astral.sh/uv/) (lädt passendes **Python 3.12+** automatisch herunter), **Git** und ein lokal laufendes **ActivityWatch** (siehe OS-Anleitungen unten).
+Voraussetzung: [`uv`](https://docs.astral.sh/uv/) (lädt passendes **Python 3.12+** automatisch herunter) und ein lokal laufendes **ActivityWatch** (siehe OS-Anleitungen unten).
+
+### Option A: Ohne Git (empfohlen für Familienrechner)
+
+```bash
+# 1. Direkt von GitHub installieren (ohne git clone; Basis-Regeln sind im Paket enthalten)
+uv tool install https://github.com/Toru8u/activity-tracker/archive/refs/heads/main.zip
+
+# Update auf die neueste Version:
+# uv tool install --reinstall https://github.com/Toru8u/activity-tracker/archive/refs/heads/main.zip
+```
+
+Danach genügt eine lokale `config.toml` (auf Basis von [config.example.toml](config.example.toml)) – optional mit `rules_override_path` auf eine lokale oder per **File-Share gemountete** `rules.local.json`:
+
+```bash
+activity-tracker doctor --show-unmatched
+activity-tracker sync-local --hours 24
+activity-tracker report --days 7
+
+# Regel-Lücken im lokalen Offline-HTML-Editor prüfen (ohne Server):
+activity-tracker export-gaps --hours 72
+# Optional inkl. Top-Domains aus 'Browsing / Browser' (nur Hostnamen, ohne private Fenster):
+activity-tracker export-gaps --hours 72 --include-domains
+```
+
+### Option B: Mit Git (Entwicklung & Tests)
 
 ```bash
 # 1. Repository klonen & Abhängigkeiten installieren
@@ -25,22 +50,14 @@ uv sync
 
 # 2. Lokale Konfiguration anlegen (nicht in Git)
 cp config.example.toml config.toml
-# rules.example.json wird direkt als Basis-Regelwerk genutzt.
-# Optional für eigene/Familien-Regeln: rules.local.json anlegen (nicht in Git).
 
-# 3. Verbindung, Buckets und nicht gematchte Apps prüfen
+# 3. Prüfen, syncen, auswerten
 uv run activity-tracker doctor --show-unmatched
-
-# 4. Letzte 24h lokal reduzieren und in SQLite speichern
 uv run activity-tracker sync-local --hours 24
-
-# 5. Tages- und Wochenbericht anzeigen
 uv run activity-tracker report --days 7
 
-# 6. CSV-Export erzeugen
+# 4. CSV-Export & Automatisierte Tests (ohne laufendes ActivityWatch)
 uv run activity-tracker export-csv --out report.csv --days 7
-
-# 7. Automatisierte Tests (ohne laufendes ActivityWatch)
 uv run pytest -v
 ```
 
@@ -54,5 +71,6 @@ uv run pytest -v
 | Installation macOS (inkl. Bedienungshilfen & Browser-Plugin) | [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md) |
 | Installation Fedora KDE / Wayland (inkl. `awatcher` & KWin-Skript) | [docs/INSTALL_FEDORA.md](docs/INSTALL_FEDORA.md) |
 | Installation Windows (inkl. Shared-PC 2-User-Ports `5600`/`5601`) | [docs/INSTALL_WINDOWS.md](docs/INSTALL_WINDOWS.md) |
-| Regelwerk & Tuning-Skript (`collect_tuning_report.py`) | [docs/TUNING_AND_RULES.md](docs/TUNING_AND_RULES.md) |
-| Status, TODOs & Roadmap für Schritt 2 (Server + Web-UI) | [docs/ROADMAP_TODOS.md](docs/ROADMAP_TODOS.md) |
+| Regelwerk, Offline-HTML-Editor (`export-gaps`) & `merge-rules` | [docs/TUNING_AND_RULES.md](docs/TUNING_AND_RULES.md) |
+| API-Vertrag für Phase 3 (Server + Arcane `compose.yml`) | [docs/API_CONTRACT.md](docs/API_CONTRACT.md) |
+| Status, TODOs & Roadmap (Phase 1–3) | [docs/ROADMAP_TODOS.md](docs/ROADMAP_TODOS.md) |

@@ -4,7 +4,7 @@ Anleitung für Git, `uv` (inkl. Python), ActivityWatch, Browser-Plugin und den l
 
 ---
 
-## 1. Voraussetzungen: Git, `uv` & Python
+## 1. Voraussetzungen: `uv` & Python (ohne Git möglich)
 
 `uv` verwaltet die benötigte **Python 3.12+**-Version automatisch – eine separate Python-Installation ist nicht nötig.
 
@@ -14,16 +14,18 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 # Alternativ über Homebrew:
 # brew install uv
 
-# Terminal neu öffnen oder PATH prüfen, dann prüfen:
+# Terminal neu öffnen, dann prüfen:
 uv --version
-git --version
 
-# Repository klonen
-git clone https://github.com/Toru8u/activity-tracker.git
-cd activity-tracker
+# Option A (empfohlen ohne Git): Client direkt von GitHub installieren
+uv tool install https://github.com/Toru8u/activity-tracker/archive/refs/heads/main.zip
+
+# Option B (mit Git, für Entwicklung/Tests):
+# git clone https://github.com/Toru8u/activity-tracker.git
+# cd activity-tracker && uv sync
 ```
 
-*(Falls `git` noch nicht vorhanden ist, fordert macOS automatisch die Xcode Command Line Tools an: `xcode-select --install`.)*
+*(Die Standard-Regeln sind direkt im Paket enthalten – `git` wird für den normalen Betrieb nicht benötigt.)*
 
 ---
 
@@ -62,12 +64,7 @@ Nur mit dem Browser-Plugin erkennt der Tracker Domains (z. B. `youtube.com`, `am
 
 ## 5. Client konfigurieren & prüfen
 
-```bash
-uv sync
-cp config.example.toml config.toml
-```
-
-In `config.toml` den Abschnitt `[identity]` anpassen (und optional `rules_override_path` für persönliche/Familien-Regeln nutzen):
+Eine `config.toml` in einem beliebigen Ordner anlegen (z. B. `~/activity-tracker/config.toml`):
 
 ```toml
 [identity]
@@ -77,14 +74,19 @@ os_type = "macos"
 
 [storage]
 db_path = "./data/activity.sqlite"
-rules_path = "./rules.example.json"
-rules_override_path = "./rules.local.json"   # optional, nicht in Git
+# Basis-Regeln kommen automatisch aus dem Paket.
+# Optional: eigene/Familien-Regeln (lokal ODER Pfad auf gemounteten File-Share):
+rules_override_path = "/Volumes/Familie/activity-tracker/rules.local.json"
 ```
 
 Verbindung und Buckets testen:
 
 ```bash
-uv run activity-tracker doctor --show-unmatched
+# Bei Option A (uv tool install):
+activity-tracker doctor --show-unmatched
+
+# Bei Option B (Git-Checkout):
+# uv run activity-tracker doctor --show-unmatched
 ```
 
 Erwartete Ausgabe:

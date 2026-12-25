@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.resources
 import json
 import tomllib
 from pathlib import Path
@@ -35,7 +36,7 @@ class StorageConfig(BaseModel):
     """Local file paths for SQLite storage and privacy reduction rules."""
 
     db_path: Path = Path("./data/activity.sqlite")
-    rules_path: Path = Path("./rules.example.json")
+    rules_path: Path | None = None
     rules_override_path: Path | None = None
 
 
@@ -72,7 +73,7 @@ def load_config(path: Path) -> AppConfig:
     base_dir = resolved_path.parent
     if not config.storage.db_path.is_absolute():
         config.storage.db_path = (base_dir / config.storage.db_path).resolve()
-    if not config.storage.rules_path.is_absolute():
+    if config.storage.rules_path is not None and not config.storage.rules_path.is_absolute():
         config.storage.rules_path = (base_dir / config.storage.rules_path).resolve()
     if (
         config.storage.rules_override_path is not None
@@ -82,6 +83,13 @@ def load_config(path: Path) -> AppConfig:
             base_dir / config.storage.rules_override_path
         ).resolve()
     return config
+
+
+def load_bundled_default_rules() -> RulesConfig:
+    """Load the default rules JSON bundled inside the activity_tracker package."""
+    data_file = importlib.resources.files("activity_tracker").joinpath("default_rules.json")
+    raw = json.loads(data_file.read_text(encoding="utf-8"))
+    return RulesConfig.model_validate(raw)
 
 
 def load_rules(path: Path) -> RulesConfig:
@@ -119,14 +127,14 @@ def merge_rules_configs(base: RulesConfig, override: RulesConfig) -> RulesConfig
 
 
 def load_effective_rules(
-    base_path: Path,
+    base_path: Path | None = None,
     override_path: Path | None = None,
 ) -> tuple[RulesConfig, bool]:
-    """Load base rules and optionally merge a local overlay file if it exists.
+    """Load base rules (or bundled defaults) and optionally merge a local overlay file.
 
     Returns (rules_config, override_loaded).
     """
-    base = load_rules(base_path)
+    base = load_rules(base_path) if base_path is not None else load_bundled_default_rules()
     if override_path is not None and override_path.exists():
         override = load_rules(override_path)
         return merge_rules_configs(base, override), True
