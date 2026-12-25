@@ -35,12 +35,11 @@
 
 ## Phase 3 – Lokaler Server (Docker / Arcane, PostgreSQL & Grafana)
 
-*Architektonisch bereits über `person_id`, `device_id`, `slice_start` und `synced_at` in `activity_slices` vorbereitet.*
-
-- [ ] **Zentraler Backend-Service (FastAPI + PostgreSQL):**
-  - `POST /api/v1/slices/batch`: Idempotenter `UPSERT` / Replace-Window von 5-Minuten-Slices pro `(person_id, device_id)`.
-  - `GET /api/v1/rules`: Zentrale Verteilung des gemeinsamen Familien-Regelwerks an alle Clients (mit ETag/Versionierung).
-  - Geräte-Authentifizierung (API-Token pro `device_id` in `config.toml`).
-- [ ] **Multi-Arch Docker-Image via GitHub Actions → GHCR:** Automatischer Build (`amd64`/`arm64`) und Veröffentlichung in der GitHub Container Registry.
-- [ ] **Einfaches `compose.yml`-Deployment für Arcane:** Fertige `compose.yml` (Server + PostgreSQL + Grafana-Dashboard), sodass der Betrieb im Heimnetz direkt per Compose gestartet werden kann.
-- [ ] **Client-Erweiterung (`push-sync` / `pull-rules`):** Nutzt die lokale SQLite-DB als Offline-Puffer und setzt `synced_at` erst nach erfolgreicher Server-Bestätigung.
+- [x] **Zentraler Backend-Service (`src/activity_tracker/server/`, FastAPI + PostgreSQL):**
+  - `GET /api/v1/health`, `POST /api/v1/slices/batch` (idempotenter `UPSERT` + atomares `replace_window` `[start, end)`), `GET /api/v1/rules` (`ETag` / `304`), konstante Bearer-Token-Auth pro `(person_id, device_id)`.
+- [x] **Client-Erweiterung (`pull-rules`, `push-sync`, `sync`):**
+  - 10 Tage (`240h`) Standard-Lookback, Offline-Puffer über `synced_at`, kombinierter Befehl `activity-tracker sync`.
+- [x] **Multi-Arch Docker-Image (`Dockerfile` + `.github/workflows/docker.yml` → GHCR):** Automatischer Build (`linux/amd64`, `linux/arm64`).
+- [x] **Standalone `compose.yml` für Arcane inkl. Grafana:** Automatische Provisionierung von PostgreSQL-Datenquelle & Starter-Dashboard (`deploy/grafana/provisioning/`), komplett ohne Host-Bind-Mounts ([SERVER_DEPLOY.md](SERVER_DEPLOY.md)).
+- [ ] **Im Heimnetz ausrollen:** Image nach Push in Arcane deployen, Gerätetokens vergeben und erste `sync`-Läufe prüfen.
+- [ ] **Optional später:** Automatischer Hintergrund-Sync (`install-schedule` für `launchd`, Aufgabenplanung, `systemd --user`).

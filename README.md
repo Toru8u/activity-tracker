@@ -31,7 +31,7 @@ Danach genügt eine lokale `config.toml` (auf Basis von [config.example.toml](co
 
 ```bash
 activity-tracker doctor --show-unmatched
-activity-tracker sync-local --hours 24
+activity-tracker sync            # pull-rules -> sync-local (10d) -> push-sync (offline-fähig)
 activity-tracker report --days 7
 
 # Regel-Lücken im lokalen Offline-HTML-Editor prüfen (ohne Server):
@@ -72,5 +72,6 @@ uv run pytest -v
 | Installation Fedora KDE / Wayland (inkl. `awatcher` & KWin-Skript) | [docs/INSTALL_FEDORA.md](docs/INSTALL_FEDORA.md) |
 | Installation Windows (inkl. Shared-PC 2-User-Ports `5600`/`5601`) | [docs/INSTALL_WINDOWS.md](docs/INSTALL_WINDOWS.md) |
 | Regelwerk, Offline-HTML-Editor (`export-gaps`) & `merge-rules` | [docs/TUNING_AND_RULES.md](docs/TUNING_AND_RULES.md) |
-| API-Vertrag für Phase 3 (Server + Arcane `compose.yml`) | [docs/API_CONTRACT.md](docs/API_CONTRACT.md) |
+| API-Vertrag für Phase 3 (Client ↔ Server) | [docs/API_CONTRACT.md](docs/API_CONTRACT.md) |
+| Server-Deployment in Arcane (PostgreSQL + Grafana + `compose.yml`) | [docs/SERVER_DEPLOY.md](docs/SERVER_DEPLOY.md) |
 | Status, TODOs & Roadmap (Phase 1–3) | [docs/ROADMAP_TODOS.md](docs/ROADMAP_TODOS.md) |

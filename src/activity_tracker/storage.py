@@ -174,6 +174,95 @@ class ActivityStorage:
             )
         return results
 
+    def query_unsynced_slices(
+        self,
+        person_id: str,
+        device_id: str,
+        *,
+        before: datetime | None = None,
+    ) -> list[ActivitySlice]:
+        """Return local slices not yet acknowledged by the server (synced_at IS NULL)."""
+        clauses = ["person_id = ?", "device_id = ?", "synced_at IS NULL"]
+        params: list[object] = [person_id, device_id]
+        if before is not None:
+            clauses.append("slice_start < ?")
+            params.append(_format_iso_utc(before))
+        sql = (
+            "SELECT person_id, device_id, slice_start, category, app_label, active_sec, synced_at "
+            f"FROM activity_slices WHERE {' AND '.join(clauses)} "
+            "ORDER BY slice_start ASC, category ASC, app_label ASC"
+        )
+        cursor = self._conn.execute(sql, params)
+        return [
+            ActivitySlice(
+                person_id=row["person_id"],
+                device_id=row["device_id"],
+                slice_start=_parse_iso_utc(row["slice_start"]),
+                category=row["category"],
+                app_label=row["app_label"],
+                active_sec=int(row["active_sec"]),
+                synced_at=None,
+            )
+            for row in cursor.fetchall()
+        ]
+
+    def mark_window_synced(
+        self,
+        person_id: str,
+        device_id: str,
+        window_start: datetime,
+        window_end: datetime,
+        synced_at: datetime,
+    ) -> int:
+        """Mark all slices for (person_id, device_id) in [window_start, window_end) as synced."""
+        with self._conn:
+            cur = self._conn.execute(
+                """
+                UPDATE activity_slices
+                SET synced_at = ?
+                WHERE person_id = ?
+                  AND device_id = ?
+                  AND slice_start >= ?
+                  AND slice_start < ?
+                """,
+                (
+                    _format_iso_utc(synced_at),
+                    person_id,
+                    device_id,
+                    _format_iso_utc(window_start),
+                    _format_iso_utc(window_end),
+                ),
+            )
+        return max(0, cur.rowcount or 0)
+
+    def mark_slices_synced(
+        self,
+        slices: Sequence[ActivitySlice],
+        synced_at: datetime,
+    ) -> int:
+        """Mark the exact provided slices as synced using their composite primary key."""
+        if not slices:
+            return 0
+        ts = _format_iso_utc(synced_at)
+        rows = [
+            (ts, s.person_id, s.device_id, s.slice_start_iso(), s.category, s.app_label)
+            for s in slices
+        ]
+        with self._conn:
+            self._conn.executemany(
+                """
+                UPDATE activity_slices
+                SET synced_at = ?
+                WHERE person_id = ?
+                  AND device_id = ?
+                  AND slice_start = ?
+                  AND category = ?
+                  AND app_label = ?
+                """,
+                rows,
+            )
+        return len(rows)
+
     @staticmethod
     def export_csv(output_path: Path, slices: Sequence[ActivitySlice]) -> int:
         """Export privacy-reduced slices as a UTF-8 CSV file."""

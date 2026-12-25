@@ -13,5 +13,12 @@ db_path = "./data/activity.sqlite"
 rules_override_path = "./rules.local.json"    # optional: lokale/Familien-Regeln (auch Pfad auf gemounteten File-Share)
 
 [processing]
-lookback_hours = 24              # Sicherheits-Überlappung bei lokalem Sync
+lookback_hours = 240             # 10 Tage Sicherheits-/Regel-Korrektur-Fenster
 slice_minutes = 5
+
+# Optional (Phase 3): zentraler Heimnetz-Server (FastAPI + PostgreSQL + Grafana)
+# [server]
+# base_url = "http://192.168.178.10:8080"
+# api_token = "replace-with-device-token"
+# timeout_sec = 15
+# rules_cache_path = "./data/server_rules.json"

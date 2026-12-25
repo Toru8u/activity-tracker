@@ -13,6 +13,13 @@ dependencies = [
     "typer>=0.29.4",
 ]
 
+[project.optional-dependencies]
+server = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.34.0",
+    "psycopg[binary]>=3.2.0",
+]
+
 [project.scripts]
 activity-tracker = "activity_tracker.cli:app"
 
@@ -23,4 +30,6 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.34.0",
 ]

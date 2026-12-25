@@ -17,6 +17,7 @@ from activity_tracker.merger import merge_events
 from activity_tracker.models import RulesConfig
 from activity_tracker.reducer import PrivacyReducer
 from activity_tracker.storage import ActivityStorage
+from activity_tracker.sync_client import ServerSyncClient, ServerSyncError
 
 app = typer.Typer(
     name="activity-tracker",
@@ -54,6 +55,7 @@ def _load_app_config(config_path: Path) -> AppConfig:
 def _load_app_rules(
     rules_path: Path | None,
     override_path: Path | None = None,
+    server_cache_path: Path | None = None,
 ) -> tuple[RulesConfig, bool]:
     if rules_path is not None and not rules_path.exists():
         typer.secho(
@@ -63,7 +65,7 @@ def _load_app_rules(
         )
         raise typer.Exit(code=1)
     try:
-        return load_effective_rules(rules_path, override_path)
+        return load_effective_rules(rules_path, override_path, server_cache_path)
     except Exception as exc:
         base_desc = str(rules_path) if rules_path is not None else "eingebaute Standard-Regeln"
         typer.secho(
@@ -75,47 +77,41 @@ def _load_app_rules(
         raise typer.Exit(code=1) from exc
 
 
-@app.command("sync-local")
-def sync_local(
-    hours: int | None = typer.Option(
-        None,
-        "--hours",
-        min=1,
-        help="Lookback-Zeitraum in Stunden (Standard aus config.toml).",
-    ),
-    replace_window: bool = typer.Option(
-        False,
-        "--replace-window",
-        help="Ersetzt bestehende Slices dieses Geräts im Lookback-Zeitraum atomar (empfohlen nach Regel-Änderungen).",
-    ),
-    config: Path = typer.Option(
-        Path("config.toml"),
-        "--config",
-        "-c",
-        help="Pfad zur config.toml.",
-    ),
-) -> None:
-    """Daten von ActivityWatch holen, lokal reduzieren und idempotent in SQLite speichern."""
-    cfg = _load_app_config(config)
-    rules, _ = _load_app_rules(cfg.storage.rules_path, cfg.storage.rules_override_path)
+def _require_server_config(cfg: AppConfig) -> tuple[str, str]:
+    if not cfg.server.is_configured:
+        typer.secho(
+            "Server ist in config.toml nicht konfiguriert ([server] base_url & api_token fehlen).",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    assert cfg.server.base_url is not None and cfg.server.api_token is not None
+    return cfg.server.base_url, cfg.server.api_token
+
+
+def _run_local_sync(
+    cfg: AppConfig,
+    lookback_hours: int,
+    replace_window: bool,
+) -> tuple[int, int, int, int, int, int, int, str]:
+    rules, _ = _load_app_rules(
+        cfg.storage.rules_path,
+        cfg.storage.rules_override_path,
+        cfg.server.rules_cache_path,
+    )
     reducer = PrivacyReducer(rules)
 
-    lookback = hours if hours is not None else cfg.processing.lookback_hours
     slice_minutes = cfg.processing.slice_minutes
     end = datetime.now(timezone.utc)
-    start = floor_to_slice(end - timedelta(hours=lookback), slice_minutes=slice_minutes)
+    start = floor_to_slice(end - timedelta(hours=lookback_hours), slice_minutes=slice_minutes)
 
-    try:
-        with ActivityWatchClient(
-            base_url=cfg.activitywatch.base_url,
-            timeout_sec=cfg.activitywatch.timeout_sec,
-        ) as client:
-            discovered, win_events, afk_events, web_events = (
-                client.fetch_window_and_afk_and_web(start=start, end=end)
-            )
-    except ActivityWatchError as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from exc
+    with ActivityWatchClient(
+        base_url=cfg.activitywatch.base_url,
+        timeout_sec=cfg.activitywatch.timeout_sec,
+    ) as client:
+        discovered, win_events, afk_events, web_events = (
+            client.fetch_window_and_afk_and_web(start=start, end=end)
+        )
 
     if not discovered.window_buckets:
         typer.secho(
@@ -154,16 +150,274 @@ def sync_local(
             )
             replace_note = f" (Window ersetzt: {deleted} -> {written} Slices)"
         else:
+            deleted = 0
             written = storage.upsert_slices(slices)
             replace_note = ""
 
     total_sec = sum(s.active_sec for s in slices)
+    return (
+        len(win_events),
+        len(afk_events),
+        sum(len(v) for v in web_events.values()),
+        written,
+        deleted,
+        total_sec,
+        lookback_hours,
+        replace_note,
+    )
+
+
+def _run_pull_rules(cfg: AppConfig) -> str:
+    base_url, api_token = _require_server_config(cfg)
+    with ServerSyncClient(
+        base_url=base_url,
+        api_token=api_token,
+        timeout_sec=cfg.server.timeout_sec,
+    ) as client:
+        res = client.pull_rules(cfg.server.rules_cache_path)
+    status_label = "aktualisiert" if res.updated else "unverändert (304)"
+    return (
+        f"Server-Regeln {status_label}: v{res.version}, {res.rules_count} Regeln -> {res.cache_path}"
+    )
+
+
+def _run_push_sync(
+    cfg: AppConfig,
+    lookback_hours: int,
+    replace_window: bool,
+) -> tuple[int, int]:
+    base_url, api_token = _require_server_config(cfg)
+    slice_minutes = cfg.processing.slice_minutes
+    now_utc = datetime.now(timezone.utc)
+    end = floor_to_slice(now_utc, slice_minutes=slice_minutes) + timedelta(minutes=slice_minutes)
+    start = floor_to_slice(now_utc - timedelta(hours=lookback_hours), slice_minutes=slice_minutes)
+
+    total_accepted = 0
+    total_deleted = 0
+
+    with ActivityStorage(cfg.storage.db_path) as storage, ServerSyncClient(
+        base_url=base_url,
+        api_token=api_token,
+        timeout_sec=cfg.server.timeout_sec,
+    ) as client:
+        if replace_window:
+            older_unsynced = storage.query_unsynced_slices(
+                person_id=cfg.identity.person_id,
+                device_id=cfg.identity.device_id,
+                before=start,
+            )
+            if older_unsynced:
+                older_res = client.push_batch(
+                    person_id=cfg.identity.person_id,
+                    device_id=cfg.identity.device_id,
+                    slices=older_unsynced,
+                    replace_window=False,
+                )
+                storage.mark_slices_synced(older_unsynced, older_res.synced_at)
+                total_accepted += older_res.accepted
+
+            window_slices = storage.query_slices(
+                person_id=cfg.identity.person_id,
+                device_id=cfg.identity.device_id,
+                since=start,
+                until=end - timedelta(seconds=1),
+            )
+            win_res = client.push_batch(
+                person_id=cfg.identity.person_id,
+                device_id=cfg.identity.device_id,
+                slices=window_slices,
+                replace_window=True,
+                window_start=start,
+                window_end=end,
+            )
+            storage.mark_window_synced(
+                person_id=cfg.identity.person_id,
+                device_id=cfg.identity.device_id,
+                window_start=start,
+                window_end=end,
+                synced_at=win_res.synced_at,
+            )
+            total_accepted += win_res.accepted
+            total_deleted += win_res.deleted
+        else:
+            unsynced = storage.query_unsynced_slices(
+                person_id=cfg.identity.person_id,
+                device_id=cfg.identity.device_id,
+            )
+            if unsynced:
+                res = client.push_batch(
+                    person_id=cfg.identity.person_id,
+                    device_id=cfg.identity.device_id,
+                    slices=unsynced,
+                    replace_window=False,
+                )
+                storage.mark_slices_synced(unsynced, res.synced_at)
+                total_accepted += res.accepted
+
+    return total_accepted, total_deleted
+
+
+@app.command("sync-local")
+def sync_local(
+    hours: int | None = typer.Option(
+        None,
+        "--hours",
+        min=1,
+        help="Lookback-Zeitraum in Stunden (Standard aus config.toml, 240h = 10 Tage).",
+    ),
+    replace_window: bool = typer.Option(
+        False,
+        "--replace-window",
+        help="Ersetzt bestehende Slices dieses Geräts im Lookback-Zeitraum atomar (empfohlen nach Regel-Änderungen).",
+    ),
+    config: Path = typer.Option(
+        Path("config.toml"),
+        "--config",
+        "-c",
+        help="Pfad zur config.toml.",
+    ),
+) -> None:
+    """Daten von ActivityWatch holen, lokal reduzieren und idempotent in SQLite speichern."""
+    cfg = _load_app_config(config)
+    lookback = hours if hours is not None else cfg.processing.lookback_hours
+    try:
+        win_n, afk_n, web_n, written, _deleted, total_sec, lb, replace_note = _run_local_sync(
+            cfg, lookback_hours=lookback, replace_window=replace_window
+        )
+    except ActivityWatchError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
     typer.echo(
-        f"Sync abgeschlossen ({lookback}h): "
-        f"{len(win_events)} Window-, {len(afk_events)} AFK-, "
-        f"{sum(len(v) for v in web_events.values())} Web-Events -> "
+        f"Sync abgeschlossen ({lb}h): "
+        f"{win_n} Window-, {afk_n} AFK-, {web_n} Web-Events -> "
         f"{written} Slices{replace_note} ({_format_duration(total_sec)}) in {cfg.storage.db_path}"
     )
+
+
+@app.command("pull-rules")
+def pull_rules(
+    config: Path = typer.Option(
+        Path("config.toml"),
+        "--config",
+        "-c",
+        help="Pfad zur config.toml.",
+    ),
+) -> None:
+    """Zentrales Familien-Regelwerk vom Server (mit ETag/304) in den lokalen Cache laden."""
+    cfg = _load_app_config(config)
+    try:
+        typer.echo(_run_pull_rules(cfg))
+    except ServerSyncError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command("push-sync")
+def push_sync(
+    hours: int | None = typer.Option(
+        None,
+        "--hours",
+        min=1,
+        help="Fenster für --replace-window in Stunden (Standard aus config.toml, 240h = 10 Tage).",
+    ),
+    replace_window: bool = typer.Option(
+        True,
+        "--replace-window/--no-replace-window",
+        help="Ersetzt das Lookback-Fenster atomar auf dem Server (empfohlen für nachträgliche Regel-Korrekturen).",
+    ),
+    config: Path = typer.Option(
+        Path("config.toml"),
+        "--config",
+        "-c",
+        help="Pfad zur config.toml.",
+    ),
+) -> None:
+    """Reduzierte 5-Minuten-Slices sicher an den zentralen Server hochladen."""
+    cfg = _load_app_config(config)
+    lookback = hours if hours is not None else cfg.processing.lookback_hours
+    try:
+        accepted, deleted = _run_push_sync(
+            cfg, lookback_hours=lookback, replace_window=replace_window
+        )
+    except ServerSyncError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+    replace_note = f", ersetzt/gelöscht: {deleted}" if replace_window else ""
+    typer.echo(
+        f"Push-Sync abgeschlossen ({lookback}h): {accepted} Slices übertragen{replace_note}."
+    )
+
+
+@app.command("sync")
+def sync_all(
+    hours: int | None = typer.Option(
+        None,
+        "--hours",
+        min=1,
+        help="Lookback-Zeitraum in Stunden (Standard aus config.toml, 240h = 10 Tage).",
+    ),
+    no_pull_rules: bool = typer.Option(
+        False,
+        "--no-pull-rules",
+        help="Zentrale Regeln vorher nicht vom Server abrufen.",
+    ),
+    no_push: bool = typer.Option(
+        False,
+        "--no-push",
+        help="Ergebnisse nicht an den Server hochladen.",
+    ),
+    config: Path = typer.Option(
+        Path("config.toml"),
+        "--config",
+        "-c",
+        help="Pfad zur config.toml.",
+    ),
+) -> None:
+    """Kombinierter Sync: pull-rules -> sync-local --replace-window -> push-sync (offline-fähig)."""
+    cfg = _load_app_config(config)
+    lookback = hours if hours is not None else cfg.processing.lookback_hours
+
+    if cfg.server.is_configured and not no_pull_rules:
+        try:
+            typer.echo(_run_pull_rules(cfg))
+        except ServerSyncError as exc:
+            typer.secho(
+                f"Warnung (offline): {exc} – fahre mit lokal gecachten Regeln fort.",
+                fg=typer.colors.YELLOW,
+            )
+
+    try:
+        win_n, afk_n, web_n, written, _deleted, total_sec, lb, replace_note = _run_local_sync(
+            cfg, lookback_hours=lookback, replace_window=True
+        )
+    except ActivityWatchError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(
+        f"Lokal-Sync abgeschlossen ({lb}h): "
+        f"{win_n} Window-, {afk_n} AFK-, {web_n} Web-Events -> "
+        f"{written} Slices{replace_note} ({_format_duration(total_sec)})"
+    )
+
+    if cfg.server.is_configured and not no_push:
+        try:
+            accepted, deleted = _run_push_sync(
+                cfg, lookback_hours=lookback, replace_window=True
+            )
+            typer.echo(
+                f"Push-Sync abgeschlossen ({lookback}h): {accepted} Slices übertragen, "
+                f"ersetzt/gelöscht: {deleted}."
+            )
+        except ServerSyncError as exc:
+            typer.secho(
+                f"Warnung (offline): {exc} – Slices bleiben lokal für den nächsten Sync gespeichert.",
+                fg=typer.colors.YELLOW,
+            )
+    elif not cfg.server.is_configured:
+        typer.echo("Hinweis: Kein [server] in config.toml konfiguriert – nur lokal gespeichert.")
 
 
 @app.command("report")
@@ -304,6 +558,7 @@ def doctor(
     rules, override_loaded = _load_app_rules(
         cfg.storage.rules_path,
         cfg.storage.rules_override_path,
+        cfg.server.rules_cache_path,
     )
     reducer = PrivacyReducer(rules)
 
@@ -316,19 +571,20 @@ def doctor(
         if cfg.storage.rules_path is not None
         else "eingebaute Standard-Regeln"
     )
+    layers: list[str] = [base_label]
+    if cfg.server.rules_cache_path.exists():
+        layers.append(f"Server-Cache {cfg.server.rules_cache_path}")
+    if cfg.storage.rules_override_path is not None and cfg.storage.rules_override_path.exists():
+        layers.append(f"Overlay {cfg.storage.rules_override_path}")
     if override_loaded:
-        typer.echo(
-            f"Regelwerk OK: {len(rules.rules)} Regeln aus {base_label} "
-            f"+ Overlay {cfg.storage.rules_override_path}"
-        )
-    elif cfg.storage.rules_override_path is not None:
-        typer.echo(
-            f"Regelwerk OK: {len(rules.rules)} Regeln aus {base_label} "
-            f"(Overlay {cfg.storage.rules_override_path} optional, nicht vorhanden)"
-        )
+        typer.echo(f"Regelwerk OK: {len(rules.rules)} Regeln ({' + '.join(layers)})")
     else:
         typer.echo(f"Regelwerk OK: {len(rules.rules)} Regeln aus {base_label}")
     typer.echo(f"ActivityWatch URL: {cfg.activitywatch.base_url}")
+    if cfg.server.is_configured:
+        typer.echo(f"Server URL:        {cfg.server.base_url} (Token gesetzt)")
+    else:
+        typer.echo("Server URL:        (nicht konfiguriert – nur lokal)")
 
     end = datetime.now(timezone.utc)
     start = end - timedelta(hours=hours)
@@ -445,7 +701,11 @@ def export_gaps(
 ) -> None:
     """Erstellt einen lokalen Offline-HTML-Editor (oder JSON) zum Prüfen von Regel-Lücken."""
     cfg = _load_app_config(config)
-    rules, _ = _load_app_rules(cfg.storage.rules_path, cfg.storage.rules_override_path)
+    rules, _ = _load_app_rules(
+        cfg.storage.rules_path,
+        cfg.storage.rules_override_path,
+        cfg.server.rules_cache_path,
+    )
 
     end = datetime.now(timezone.utc)
     start = end - timedelta(hours=hours)

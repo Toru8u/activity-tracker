@@ -43,7 +43,7 @@ class StorageConfig(BaseModel):
 class ProcessingConfig(BaseModel):
     """Sync lookback and slice aggregation parameters."""
 
-    lookback_hours: int = Field(default=24, ge=1)
+    lookback_hours: int = Field(default=240, ge=1)
     slice_minutes: int = Field(default=5, ge=1, le=60)
 
     @field_validator("slice_minutes")
@@ -54,6 +54,27 @@ class ProcessingConfig(BaseModel):
         return value
 
 
+class ServerConfig(BaseModel):
+    """Optional central server connection settings for Phase 3 sync."""
+
+    base_url: str | None = None
+    api_token: str | None = None
+    timeout_sec: float = Field(default=15.0, gt=0.0)
+    rules_cache_path: Path = Path("./data/server_rules.json")
+
+    @field_validator("base_url")
+    @classmethod
+    def _normalize_base_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip().rstrip("/")
+        return cleaned or None
+
+    @property
+    def is_configured(self) -> bool:
+        return bool(self.base_url and self.api_token)
+
+
 class AppConfig(BaseModel):
     """Complete client configuration loaded from config.toml."""
 
@@ -61,6 +82,7 @@ class AppConfig(BaseModel):
     activitywatch: ActivityWatchConfig = Field(default_factory=ActivityWatchConfig)
     storage: StorageConfig = Field(default_factory=StorageConfig)
     processing: ProcessingConfig = Field(default_factory=ProcessingConfig)
+    server: ServerConfig = Field(default_factory=ServerConfig)
 
 
 def load_config(path: Path) -> AppConfig:
@@ -82,6 +104,8 @@ def load_config(path: Path) -> AppConfig:
         config.storage.rules_override_path = (
             base_dir / config.storage.rules_override_path
         ).resolve()
+    if not config.server.rules_cache_path.is_absolute():
+        config.server.rules_cache_path = (base_dir / config.server.rules_cache_path).resolve()
     return config
 
 
@@ -129,13 +153,21 @@ def merge_rules_configs(base: RulesConfig, override: RulesConfig) -> RulesConfig
 def load_effective_rules(
     base_path: Path | None = None,
     override_path: Path | None = None,
+    server_cache_path: Path | None = None,
 ) -> tuple[RulesConfig, bool]:
-    """Load base rules (or bundled defaults) and optionally merge a local overlay file.
+    """Load base rules (or bundled defaults) and optionally merge server & local overlays.
 
+    Precedence (highest first): local override_path -> server_cache_path -> base.
     Returns (rules_config, override_loaded).
     """
-    base = load_rules(base_path) if base_path is not None else load_bundled_default_rules()
+    effective = load_rules(base_path) if base_path is not None else load_bundled_default_rules()
+    override_loaded = False
+    if server_cache_path is not None and server_cache_path.exists():
+        server_overlay = load_rules(server_cache_path)
+        effective = merge_rules_configs(effective, server_overlay)
+        override_loaded = True
     if override_path is not None and override_path.exists():
-        override = load_rules(override_path)
-        return merge_rules_configs(base, override), True
-    return base, False
+        local_overlay = load_rules(override_path)
+        effective = merge_rules_configs(effective, local_overlay)
+        override_loaded = True
+    return effective, override_loaded

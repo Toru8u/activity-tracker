@@ -1,0 +1,169 @@
+{
+  "uid": "activity-tracker-overview",
+  "title": "Activity Tracker – Übersicht",
+  "tags": ["activity-tracker"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5m",
+  "time": {
+    "from": "now-10d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "person_id",
+        "label": "Person",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
+        "query": "SELECT DISTINCT person_id FROM activity_slices ORDER BY 1;",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] }
+      },
+      {
+        "name": "device_id",
+        "label": "Gerät",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
+        "query": "SELECT DISTINCT device_id FROM activity_slices WHERE person_id IN (${person_id:sqlstring}) ORDER BY 1;",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Gesamte Computerzeit (Stunden)",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
+      "fieldConfig": {
+        "defaults": { "unit": "h", "decimals": 1 },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT COALESCE(SUM(active_sec) / 3600.0, 0) AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring});"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Aktive Tage",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
+      "fieldConfig": {
+        "defaults": { "unit": "none", "decimals": 0 },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT COUNT(DISTINCT (slice_start AT TIME ZONE 'Europe/Berlin')::date) AS tage FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring});"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "barchart",
+      "title": "Verteilung nach Gerät (Stunden)",
+      "gridPos": { "h": 4, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
+      "fieldConfig": {
+        "defaults": { "unit": "h", "decimals": 1 },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT device_id AS geraet, ROUND(SUM(active_sec) / 3600.0, 2) AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) GROUP BY device_id ORDER BY stunden DESC;"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Computerzeit pro Tag nach Kategorie",
+      "gridPos": { "h": 8, "w": 14, "x": 0, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h",
+          "decimals": 2,
+          "custom": {
+            "drawStyle": "bars",
+            "stacking": { "mode": "normal", "group": "A" },
+            "fillOpacity": 85
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawSql": "SELECT date_trunc('day', slice_start AT TIME ZONE 'Europe/Berlin') AS time, category AS metric, SUM(active_sec) / 3600.0 AS value FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) GROUP BY 1, 2 ORDER BY 1, 2;"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "piechart",
+      "title": "Anteil nach Kategorie",
+      "gridPos": { "h": 8, "w": 10, "x": 14, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
+      "fieldConfig": {
+        "defaults": { "unit": "h", "decimals": 1 },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT category AS kategorie, ROUND(SUM(active_sec) / 3600.0, 2) AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) GROUP BY category ORDER BY stunden DESC;"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Tagesübersicht (Erste / Letzte Aktivität & Dauer)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT (slice_start AT TIME ZONE 'Europe/Berlin')::date AS tag, person_id, to_char(MIN(slice_start AT TIME ZONE 'Europe/Berlin'), 'HH24:MI') AS erste_aktivitaet, to_char(MAX((slice_start + interval '5 minutes') AT TIME ZONE 'Europe/Berlin'), 'HH24:MI') AS letzte_aktivitaet, ROUND(SUM(active_sec) / 60.0, 0) AS minuten, ROUND(SUM(active_sec) / 3600.0, 2) AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) GROUP BY 1, 2 ORDER BY 1 DESC, 2;"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Top Kategorie / App-Label",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT category AS kategorie, app_label AS app, ROUND(SUM(active_sec) / 60.0, 0) AS minuten, ROUND(SUM(active_sec) / 3600.0, 2) AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) GROUP BY category, app_label ORDER BY minuten DESC LIMIT 30;"
+        }
+      ]
+    }
+  ]
+}
