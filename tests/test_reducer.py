@@ -91,8 +91,18 @@ def test_example_rules_audible_streaming_llm_home_assistant_and_system() -> None
         url="https://www.amazon.de/gp/video/detail/B00XYZ",
         audible=True,
     )
-    assert prime_stream.category == "Video"
-    assert prime_stream.app_label == "Streaming"
+    assert prime_stream.category == "Unterhaltung"
+    assert prime_stream.app_label == "Prime Video"
+
+    for domain_url, expected_label in (
+        ("https://www.youtube.com/watch?v=123", "YouTube"),
+        ("https://www.netflix.com/watch/123", "Netflix"),
+        ("https://www.ardmediathek.de/video/123", "ARD Mediathek"),
+        ("https://www.zdf.de/dokumentation/123", "ZDF Mediathek"),
+    ):
+        res = example_reducer.classify(window_app="Firefox", url=domain_url)
+        assert res.category == "Unterhaltung"
+        assert res.app_label == expected_label
 
     amazon_shop = example_reducer.classify(
         window_app="Firefox",
@@ -194,9 +204,14 @@ def test_example_rules_new_app_mappings() -> None:
 
     for epic_app in ("Epic Games Launcher", "EpicGamesLauncher.exe"):
         res = example_reducer.classify(window_app=epic_app, window_title="Store")
-        assert res.category == "Gaming-Launcher"
+        assert res.category == "Gaming"
         assert res.app_label == "Epic-Client"
         assert res.ignore_afk is False
+
+    steam_res = example_reducer.classify(window_app="Steam", window_title="Library")
+    assert steam_res.category == "Gaming"
+    assert steam_res.app_label == "Steam-Client"
+    assert steam_res.ignore_afk is False
 
     podcasts = example_reducer.classify(window_app="Podcasts", window_title="Episode")
     assert podcasts.category == "Unterhaltung"

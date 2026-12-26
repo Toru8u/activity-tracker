@@ -7,7 +7,8 @@ Diese Anleitung erklärt das 2-Schichten-Regelwerk (`rules.example.json` als öf
 ## 1. Wie Regeln ausgewertet werden (2 Schichten, First-Match-Wins)
 
 1. **Lokales / Familien-Overlay (`rules_override_path`, z. B. `rules.local.json`, nicht in Git):** Wird *immer zuerst* ausgewertet. Ist die Datei nicht vorhanden, wird sie einfach übersprungen.
-2. **Öffentliche Basis (`rules_path`, Standard `rules.example.json`):** Enthält generische Regeln für gängige macOS-/Windows-/Linux-Programme und Webdienste – inklusive `Browser Fallback` und `Sonstiges` am Ende.
+2. **Eingebaute Minimal-Basis (`src/activity_tracker/default_rules.json`):** Enthält bewusst **nur** die Browser-Liste, `ignore_apps` (Sperrbildschirm) sowie den Datenschutz-Fallback `Browser Fallback` (`Browsing / Browser`) und `Sonstiges / Andere App`. Alle inhaltlichen Kategorien werden vollständig über `rules.local.json` (bzw. zentral auf dem Server) gesteuert.
+   *(Die Datei [rules.example.json](../rules.example.json) dient als kopierbare Starthilfe für eine eigene `rules.local.json`.)*
 
 Innerhalb des kombinierten Regelwerks gewinnt strikt die **erste passende Regel**:
 

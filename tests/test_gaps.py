@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -21,17 +21,20 @@ from activity_tracker.gaps import (
 from activity_tracker.models import RawEvent, RulesConfig
 
 
-def test_bundled_default_rules_matches_example_file() -> None:
+def test_bundled_default_rules_is_minimal_privacy_base() -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    example_path = repo_root / "rules.example.json"
     bundled_path = repo_root / "src" / "activity_tracker" / "default_rules.json"
 
     assert bundled_path.exists()
-    assert example_path.read_text(encoding="utf-8") == bundled_path.read_text(encoding="utf-8")
 
     loaded, override_loaded = load_effective_rules(None, None)
     assert override_loaded is False
-    assert len(loaded.rules) > 0
+    assert len(loaded.browsers) > 0
+    assert len(loaded.ignore_apps) > 0
+    assert len(loaded.rules) == 1
+    assert loaded.rules[0].match.is_browser is True
+    assert loaded.rules[0].category == "Browsing"
+    assert loaded.rules[0].app_label == "Browser"
 
 
 def test_collect_gaps_apps_afk_heuristic_and_private_domain_isolation(
@@ -264,7 +267,7 @@ db_path = "{(tmp_path / 'activity.sqlite').as_posix()}"
         encoding="utf-8",
     )
 
-    t0 = datetime(2026, 12, 25, 10, 0, 0, tzinfo=timezone.utc)
+    t0 = datetime.now(timezone.utc) - timedelta(hours=2)
     fake_data = (
         DiscoveredBuckets(window_buckets=[], afk_buckets=[], web_buckets=[]),
         [RawEvent(timestamp=t0, duration=90.0, data={"app": "CustomTool", "title": "Secret"})],

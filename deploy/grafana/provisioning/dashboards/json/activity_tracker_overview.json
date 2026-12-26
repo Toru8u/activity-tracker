@@ -4,12 +4,23 @@
   "tags": ["activity-tracker"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 4,
+  "version": 6,
   "refresh": "5m",
   "time": {
     "from": "now-10d",
     "to": "now"
   },
+  "links": [
+    {
+      "title": "Filter zurücksetzen (10 Tage)",
+      "type": "link",
+      "url": "/d/activity-tracker-overview?from=now-10d&to=now&var-person_id=$__all&var-device_id=$__all&var-category=$__all",
+      "targetBlank": false,
+      "keepTime": false,
+      "includeVars": false,
+      "icon": "dashboard"
+    }
+  ],
   "templating": {
     "list": [
       {
@@ -29,6 +40,17 @@
         "type": "query",
         "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
         "query": "SELECT DISTINCT device_id FROM activity_slices WHERE person_id IN (${person_id:sqlstring}) ORDER BY 1;",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] }
+      },
+      {
+        "name": "category",
+        "label": "Kategorie",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
+        "query": "SELECT DISTINCT category FROM activity_slices WHERE person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) ORDER BY 1;",
         "refresh": 1,
         "multi": true,
         "includeAll": true,
@@ -54,7 +76,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT COALESCE(SUM(active_sec) / 3600.0, 0)::double precision AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring});"
+          "rawSql": "SELECT COALESCE(SUM(active_sec) / 3600.0, 0)::double precision AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) AND category IN (${category:sqlstring});"
         }
       ]
     },
@@ -75,7 +97,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT COUNT(DISTINCT (slice_start AT TIME ZONE 'Europe/Berlin')::date)::double precision AS tage FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring});"
+          "rawSql": "SELECT COUNT(DISTINCT (slice_start AT TIME ZONE 'Europe/Berlin')::date)::double precision AS tage FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) AND category IN (${category:sqlstring});"
         }
       ]
     },
@@ -96,7 +118,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT device_id AS geraet, ROUND((SUM(active_sec) / 3600.0)::numeric, 2)::double precision AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) GROUP BY device_id ORDER BY stunden DESC;"
+          "rawSql": "SELECT device_id AS geraet, ROUND((SUM(active_sec) / 3600.0)::numeric, 2)::double precision AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) AND category IN (${category:sqlstring}) GROUP BY device_id ORDER BY stunden DESC;"
         }
       ]
     },
@@ -138,7 +160,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "time_series",
-          "rawSql": "SELECT date_trunc('day', slice_start AT TIME ZONE 'Europe/Berlin') AT TIME ZONE 'Europe/Berlin' AS time, category AS metric, (SUM(active_sec) / 3600.0)::double precision AS value FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) GROUP BY 1, 2 ORDER BY 1, 2;"
+          "rawSql": "SELECT date_trunc('day', slice_start AT TIME ZONE 'Europe/Berlin') AT TIME ZONE 'Europe/Berlin' AS time, category AS metric, (SUM(active_sec) / 3600.0)::double precision AS value FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) AND category IN (${category:sqlstring}) GROUP BY 1, 2 ORDER BY 1, 2;"
         }
       ]
     },
@@ -164,7 +186,17 @@
         }
       },
       "fieldConfig": {
-        "defaults": { "unit": "suffix: h", "decimals": 1 },
+        "defaults": {
+          "unit": "suffix: h",
+          "decimals": 1,
+          "links": [
+            {
+              "title": "Nach Kategorie ${__data.fields.kategorie} filtern",
+              "url": "/d/activity-tracker-overview?${__url_time_range}&${person_id:queryparam}&${device_id:queryparam}&var-category=${__data.fields.kategorie:percentencode}",
+              "targetBlank": false
+            }
+          ]
+        },
         "overrides": [
           { "matcher": { "id": "byName", "options": "Entwicklung" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#3B82F6" } }] },
           { "matcher": { "id": "byName", "options": "Produktivität" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#22C55E" } }] },
@@ -187,7 +219,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT category AS kategorie, ROUND((SUM(active_sec) / 3600.0)::numeric, 2)::double precision AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) GROUP BY category ORDER BY stunden DESC;"
+          "rawSql": "SELECT category AS kategorie, ROUND((SUM(active_sec) / 3600.0)::numeric, 2)::double precision AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) AND category IN (${category:sqlstring}) GROUP BY category ORDER BY stunden DESC;"
         }
       ]
     },
@@ -197,7 +229,34 @@
       "title": "Tagesübersicht (Erste / Letzte Aktivität & Dauer)",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
       "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
-      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "day_from_ms" },
+            "properties": [{ "id": "custom.hidden", "value": true }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "day_to_ms" },
+            "properties": [{ "id": "custom.hidden", "value": true }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "tag" },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Nur Tag ${__value.text} anzeigen",
+                    "url": "/d/activity-tracker-overview?from=${__data.fields.day_from_ms}&to=${__data.fields.day_to_ms}&${person_id:queryparam}&${device_id:queryparam}&${category:queryparam}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
       "targets": [
         {
           "refId": "A",
@@ -205,7 +264,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT to_char((slice_start AT TIME ZONE 'Europe/Berlin')::date, 'YYYY-MM-DD') AS tag, person_id, to_char(MIN(slice_start AT TIME ZONE 'Europe/Berlin'), 'HH24:MI') AS erste_aktivitaet, to_char(MAX((slice_start + interval '5 minutes') AT TIME ZONE 'Europe/Berlin'), 'HH24:MI') AS letzte_aktivitaet, ROUND((SUM(active_sec) / 60.0)::numeric, 0)::double precision AS minuten, ROUND((SUM(active_sec) / 3600.0)::numeric, 2)::double precision AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) GROUP BY 1, 2 ORDER BY 1 DESC, 2;"
+          "rawSql": "SELECT to_char((slice_start AT TIME ZONE 'Europe/Berlin')::date, 'YYYY-MM-DD') AS tag, person_id, ROUND((SUM(active_sec) / 3600.0)::numeric, 2)::double precision AS stunden, ROUND((SUM(active_sec) / 60.0)::numeric, 0)::double precision AS minuten, to_char(MIN(slice_start AT TIME ZONE 'Europe/Berlin'), 'HH24:MI') AS erste_aktivitaet, to_char(MAX((slice_start + interval '5 minutes') AT TIME ZONE 'Europe/Berlin'), 'HH24:MI') AS letzte_aktivitaet, (EXTRACT(EPOCH FROM (((slice_start AT TIME ZONE 'Europe/Berlin')::date::timestamp) AT TIME ZONE 'Europe/Berlin'))::bigint * 1000) AS day_from_ms, (EXTRACT(EPOCH FROM ((((slice_start AT TIME ZONE 'Europe/Berlin')::date + 1)::timestamp) AT TIME ZONE 'Europe/Berlin'))::bigint * 1000 - 1) AS day_to_ms FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) AND category IN (${category:sqlstring}) GROUP BY 1, 2, 7, 8 ORDER BY 1 DESC, 2;"
         }
       ]
     },
@@ -215,7 +274,26 @@
       "title": "Top Kategorie / App-Label",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
       "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
-      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "kategorie" },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Nach Kategorie ${__value.text} filtern",
+                    "url": "/d/activity-tracker-overview?${__url_time_range}&${person_id:queryparam}&${device_id:queryparam}&var-category=${__value.raw:percentencode}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
       "targets": [
         {
           "refId": "A",
@@ -223,7 +301,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT category AS kategorie, app_label AS app, ROUND((SUM(active_sec) / 60.0)::numeric, 0)::double precision AS minuten, ROUND((SUM(active_sec) / 3600.0)::numeric, 2)::double precision AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) GROUP BY category, app_label ORDER BY minuten DESC LIMIT 30;"
+          "rawSql": "SELECT category AS kategorie, app_label AS app, ROUND((SUM(active_sec) / 3600.0)::numeric, 2)::double precision AS stunden, ROUND((SUM(active_sec) / 60.0)::numeric, 0)::double precision AS minuten FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) AND category IN (${category:sqlstring}) GROUP BY category, app_label ORDER BY minuten DESC LIMIT 30;"
         }
       ]
     }

@@ -6,15 +6,22 @@
     {
       "name": "YouTube",
       "match": { "domain_regex": "(^|\\.)(youtube\\.com|youtu\\.be)$" },
-      "category": "Video",
+      "category": "Unterhaltung",
       "app_label": "YouTube",
       "ignore_afk": false
     },
     {
-      "name": "Streaming",
-      "match": { "domain_regex": "(^|\\.)(netflix\\.com|primevideo\\.com|ardmediathek\\.de|zdf\\.de)$" },
-      "category": "Video",
-      "app_label": "Streaming",
+      "name": "Netflix",
+      "match": { "domain_regex": "(^|\\.)netflix\\.com$" },
+      "category": "Unterhaltung",
+      "app_label": "Netflix",
+      "ignore_afk": false
+    },
+    {
+      "name": "Prime Video",
+      "match": { "domain_regex": "(^|\\.)primevideo\\.com$" },
+      "category": "Unterhaltung",
+      "app_label": "Prime Video",
       "ignore_afk": false
     },
     {
@@ -23,21 +30,35 @@
         "domain_regex": "(^|\\.)amazon\\.(de|com)$",
         "audible": true
       },
-      "category": "Video",
-      "app_label": "Streaming",
+      "category": "Unterhaltung",
+      "app_label": "Prime Video",
+      "ignore_afk": false
+    },
+    {
+      "name": "ARD Mediathek",
+      "match": { "domain_regex": "(^|\\.)ardmediathek\\.de$" },
+      "category": "Unterhaltung",
+      "app_label": "ARD Mediathek",
+      "ignore_afk": false
+    },
+    {
+      "name": "ZDF Mediathek",
+      "match": { "domain_regex": "(^|\\.)zdf\\.de$" },
+      "category": "Unterhaltung",
+      "app_label": "ZDF Mediathek",
       "ignore_afk": false
     },
     {
       "name": "Steam Launcher (kein Spiel)",
-      "match": { "app_regex": "^(steam|steamwebhelper)(\\.exe)?$" },
-      "category": "Gaming-Launcher",
+      "match": { "app_regex": "(?i)^(steam|steamwebhelper)(\\.exe)?$" },
+      "category": "Gaming",
       "app_label": "Steam-Client",
       "ignore_afk": false
     },
     {
       "name": "Epic Games Launcher",
       "match": { "app_regex": "(?i)^epic[ _-]?games[ _-]?launcher(\\.exe)?$" },
-      "category": "Gaming-Launcher",
+      "category": "Gaming",
       "app_label": "Epic-Client",
       "ignore_afk": false
     },
