@@ -4,7 +4,7 @@
   "tags": ["activity-tracker"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "5m",
   "time": {
     "from": "now-10d",
@@ -44,7 +44,7 @@
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
       "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
       "fieldConfig": {
-        "defaults": { "unit": "h", "decimals": 1 },
+        "defaults": { "unit": "suffix: h", "decimals": 1 },
         "overrides": []
       },
       "targets": [
@@ -86,7 +86,7 @@
       "gridPos": { "h": 4, "w": 12, "x": 12, "y": 0 },
       "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
       "fieldConfig": {
-        "defaults": { "unit": "h", "decimals": 1 },
+        "defaults": { "unit": "suffix: h", "decimals": 1 },
         "overrides": []
       },
       "targets": [
@@ -108,7 +108,7 @@
       "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
       "fieldConfig": {
         "defaults": {
-          "unit": "h",
+          "unit": "suffix: h",
           "decimals": 2,
           "custom": {
             "drawStyle": "bars",
@@ -135,8 +135,23 @@
       "title": "Anteil nach Kategorie",
       "gridPos": { "h": 8, "w": 10, "x": 14, "y": 4 },
       "datasource": { "type": "postgres", "uid": "activity-tracker-pg" },
+      "options": {
+        "pieType": "donut",
+        "reduceOptions": {
+          "values": true,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "displayLabels": ["percent"],
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "values": ["value", "percent"]
+        }
+      },
       "fieldConfig": {
-        "defaults": { "unit": "h", "decimals": 1 },
+        "defaults": { "unit": "suffix: h", "decimals": 1 },
         "overrides": []
       },
       "targets": [
@@ -164,7 +179,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT (slice_start AT TIME ZONE 'Europe/Berlin')::date AS tag, person_id, to_char(MIN(slice_start AT TIME ZONE 'Europe/Berlin'), 'HH24:MI') AS erste_aktivitaet, to_char(MAX((slice_start + interval '5 minutes') AT TIME ZONE 'Europe/Berlin'), 'HH24:MI') AS letzte_aktivitaet, ROUND((SUM(active_sec) / 60.0)::numeric, 0)::double precision AS minuten, ROUND((SUM(active_sec) / 3600.0)::numeric, 2)::double precision AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) GROUP BY 1, 2 ORDER BY 1 DESC, 2;"
+          "rawSql": "SELECT to_char((slice_start AT TIME ZONE 'Europe/Berlin')::date, 'YYYY-MM-DD') AS tag, person_id, to_char(MIN(slice_start AT TIME ZONE 'Europe/Berlin'), 'HH24:MI') AS erste_aktivitaet, to_char(MAX((slice_start + interval '5 minutes') AT TIME ZONE 'Europe/Berlin'), 'HH24:MI') AS letzte_aktivitaet, ROUND((SUM(active_sec) / 60.0)::numeric, 0)::double precision AS minuten, ROUND((SUM(active_sec) / 3600.0)::numeric, 2)::double precision AS stunden FROM activity_slices WHERE $__timeFilter(slice_start) AND person_id IN (${person_id:sqlstring}) AND device_id IN (${device_id:sqlstring}) GROUP BY 1, 2 ORDER BY 1 DESC, 2;"
         }
       ]
     },
