@@ -4,7 +4,7 @@
   "tags": ["activity-tracker"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 3,
+  "version": 4,
   "refresh": "5m",
   "time": {
     "from": "now-10d",
@@ -116,7 +116,20 @@
             "fillOpacity": 85
           }
         },
-        "overrides": []
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Entwicklung" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#3B82F6" } }] },
+          { "matcher": { "id": "byName", "options": "Produktivität" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#22C55E" } }] },
+          { "matcher": { "id": "byName", "options": "Kommunikation" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#06B6D4" } }] },
+          { "matcher": { "id": "byName", "options": "Gaming" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#A855F7" } }] },
+          { "matcher": { "id": "byName", "options": "Gaming-Launcher" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#C084FC" } }] },
+          { "matcher": { "id": "byName", "options": "Unterhaltung" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#F97316" } }] },
+          { "matcher": { "id": "byName", "options": "Video" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#EF4444" } }] },
+          { "matcher": { "id": "byName", "options": "News" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#EAB308" } }] },
+          { "matcher": { "id": "byName", "options": "Shopping" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#EC4899" } }] },
+          { "matcher": { "id": "byName", "options": "Browsing" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#94A3B8" } }] },
+          { "matcher": { "id": "byName", "options": "System" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#64748B" } }] },
+          { "matcher": { "id": "byName", "options": "Sonstiges" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#475569" } }] }
+        ]
       },
       "targets": [
         {
@@ -152,7 +165,20 @@
       },
       "fieldConfig": {
         "defaults": { "unit": "suffix: h", "decimals": 1 },
-        "overrides": []
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Entwicklung" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#3B82F6" } }] },
+          { "matcher": { "id": "byName", "options": "Produktivität" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#22C55E" } }] },
+          { "matcher": { "id": "byName", "options": "Kommunikation" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#06B6D4" } }] },
+          { "matcher": { "id": "byName", "options": "Gaming" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#A855F7" } }] },
+          { "matcher": { "id": "byName", "options": "Gaming-Launcher" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#C084FC" } }] },
+          { "matcher": { "id": "byName", "options": "Unterhaltung" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#F97316" } }] },
+          { "matcher": { "id": "byName", "options": "Video" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#EF4444" } }] },
+          { "matcher": { "id": "byName", "options": "News" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#EAB308" } }] },
+          { "matcher": { "id": "byName", "options": "Shopping" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#EC4899" } }] },
+          { "matcher": { "id": "byName", "options": "Browsing" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#94A3B8" } }] },
+          { "matcher": { "id": "byName", "options": "System" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#64748B" } }] },
+          { "matcher": { "id": "byName", "options": "Sonstiges" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#475569" } }] }
+        ]
       },
       "targets": [
         {
