@@ -64,3 +64,24 @@ class TokenRegistry:
 
     def __len__(self) -> int:
         return len(self._tokens)
+
+
+def extract_bearer_token(authorization_header: str | None) -> str | None:
+    """Extract raw Bearer token from an Authorization header, or None if missing/malformed."""
+    if not authorization_header:
+        return None
+    parts = authorization_header.strip().split(" ", 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return None
+    candidate = parts[1].strip()
+    return candidate or None
+
+
+def verify_admin_token(authorization_header: str | None, expected_token: str | None) -> bool:
+    """Constant-time check for an admin Bearer token (assumes caller checked header presence)."""
+    if not expected_token:
+        return False
+    candidate = extract_bearer_token(authorization_header)
+    if candidate is None:
+        return False
+    return hmac.compare_digest(candidate, expected_token)

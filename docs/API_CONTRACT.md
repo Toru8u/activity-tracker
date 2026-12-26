@@ -119,6 +119,15 @@ Antworten:
 }
 ```
 
+### 3.4 Zentrale Familien-Regeln hochladen — `PUT /api/v1/rules`
+
+Aktualisiert die zentrale Overlay-Datei (`/data/rules.local.json`) atomar per HTTP – ganz ohne `docker cp` oder SSH.
+
+- **Auth:** Erfordert das separate Admin-Token `ACTIVITY_TRACKER_ADMIN_TOKEN` als `Authorization: Bearer <admin_token>`. Normale Geräte-Tokens werden mit `403 Forbidden` abgewiesen.
+- **Body:** Gültiges `RulesConfig`-JSON (wird per Pydantic inkl. Regex-Kompilierung validiert).
+- **Antwort (`200 OK`):** `{"version": 3, "rules_count": 16, "etag": "\"rules-v3-...\""}` inkl. `ETag`-Header.
+- **Fehlercodes:** `503` (Admin-Token serverseitig nicht gesetzt), `401` (Token fehlt), `403` (kein Admin-Token), `422` (ungültiges JSON oder Regex).
+
 ---
 
 ## 4. Deployment-Ziel (Phase 3 – Arcane & `compose.yml`)

@@ -12,6 +12,8 @@ wheels/
 
 # Local runtime data & configs
 data/
+.env
+.env.local
 config.toml
 rules.json
 rules.local.json

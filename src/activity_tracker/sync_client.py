@@ -38,6 +38,15 @@ class PushBatchResult:
     synced_at: datetime
 
 
+@dataclass(frozen=True)
+class PushRulesResult:
+    """Result of uploading the central rules overlay JSON."""
+
+    version: int
+    rules_count: int
+    etag: str | None
+
+
 def _iso_utc(dt: datetime) -> str:
     return ensure_utc(dt).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -185,4 +194,34 @@ class ServerSyncClient:
             accepted=int(data["accepted"]),
             deleted=int(data["deleted"]),
             synced_at=ensure_utc(datetime.fromisoformat(synced_raw)),
+        )
+
+    def push_rules(self, rules_path: Path, *, admin_token: str | None = None) -> PushRulesResult:
+        """Validate locally and upload a rules overlay JSON via PUT /api/v1/rules."""
+        raw_text = rules_path.read_text(encoding="utf-8")
+        payload = json.loads(raw_text)
+        cfg = RulesConfig.model_validate(payload)
+        PrivacyReducer(cfg)
+
+        headers: dict[str, str] = {}
+        if admin_token:
+            headers["Authorization"] = f"Bearer {admin_token.strip()}"
+
+        try:
+            resp = self._client.put("/api/v1/rules", json=payload, headers=headers)
+        except httpx.HTTPError as exc:
+            raise ServerSyncError(
+                f"Upload der Regeln nach {self._base_url} fehlgeschlagen: {exc}"
+            ) from exc
+
+        if resp.status_code != 200:
+            raise ServerSyncError(
+                f"Server lehnte Regel-Upload ab ({resp.status_code}): {resp.text}"
+            )
+
+        data = resp.json()
+        return PushRulesResult(
+            version=int(data["version"]),
+            rules_count=int(data["rules_count"]),
+            etag=resp.headers.get("ETag") or data.get("etag"),
         )

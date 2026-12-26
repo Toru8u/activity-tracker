@@ -28,6 +28,8 @@ services:
       ACTIVITY_TRACKER_RULES_PATH: /data/rules.local.json
       # Pflicht-Format: {"<token>":{"person_id":"person_1","device_id":"macbook_p1"}}
       ACTIVITY_TRACKER_TOKENS_JSON: ${ACTIVITY_TRACKER_TOKENS_JSON:-}
+      # Optional: Admin-Token für PUT /api/v1/rules (activity-tracker push-rules)
+      ACTIVITY_TRACKER_ADMIN_TOKEN: ${ACTIVITY_TRACKER_ADMIN_TOKEN:-}
       # Befüllt das Grafana-Provisioning-Volume automatisch beim Start:
       GRAFANA_PROVISIONING_TARGET: /grafana-provisioning
       GRAFANA_PROVISIONING_OVERWRITE: ${GRAFANA_PROVISIONING_OVERWRITE:-false}

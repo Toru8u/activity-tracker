@@ -313,6 +313,63 @@ def pull_rules(
         raise typer.Exit(code=1) from exc
 
 
+@app.command("push-rules")
+def push_rules(
+    rules_file: Path = typer.Argument(
+        Path("rules.local.json"),
+        help="Lokale Regel-Overlay-Datei zum Hochladen (z. B. rules.local.json).",
+    ),
+    admin_token: str | None = typer.Option(
+        None,
+        "--admin-token",
+        envvar="ACTIVITY_TRACKER_ADMIN_TOKEN",
+        help="Admin-Token (Standard: [server].admin_token in config.toml oder Env).",
+    ),
+    config: Path = typer.Option(
+        Path("config.toml"),
+        "--config",
+        "-c",
+        help="Pfad zur config.toml.",
+    ),
+) -> None:
+    """Validiert und lädt das zentrale Familien-Regelwerk per PUT /api/v1/rules auf den Server."""
+    cfg = _load_app_config(config)
+    if not cfg.server.base_url:
+        typer.secho(
+            "Server-URL fehlt in config.toml ([server] base_url).",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    effective_admin_token = (admin_token or cfg.server.admin_token or "").strip()
+    if not effective_admin_token:
+        typer.secho(
+            "Admin-Token fehlt (--admin-token, ACTIVITY_TRACKER_ADMIN_TOKEN oder [server].admin_token in config.toml).",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    if not rules_file.exists():
+        typer.secho(f"Regeldatei nicht gefunden: {rules_file}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+
+    try:
+        with ServerSyncClient(
+            base_url=cfg.server.base_url,
+            api_token=effective_admin_token,
+            timeout_sec=cfg.server.timeout_sec,
+        ) as client:
+            res = client.push_rules(rules_file, admin_token=effective_admin_token)
+    except Exception as exc:
+        typer.secho(f"FEHLER beim Hochladen der Regeln: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+    etag_note = f" (ETag: {res.etag})" if res.etag else ""
+    typer.echo(
+        f"Server-Regeln hochgeladen: v{res.version}, {res.rules_count} Regeln{etag_note}."
+    )
+
+
 @app.command("push-sync")
 def push_sync(
     hours: int | None = typer.Option(

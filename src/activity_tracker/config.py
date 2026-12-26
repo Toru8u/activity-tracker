@@ -59,6 +59,7 @@ class ServerConfig(BaseModel):
 
     base_url: str | None = None
     api_token: str | None = None
+    admin_token: str | None = None
     timeout_sec: float = Field(default=15.0, gt=0.0)
     rules_cache_path: Path = Path("./data/server_rules.json")
 

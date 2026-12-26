@@ -350,3 +350,142 @@ def test_grafana_provisioning_bootstrap_and_files_valid(tmp_path: Path) -> None:
     assert ds.read_text(encoding="utf-8") == "# custom\n"
     assert bootstrap_grafana_provisioning(src, dst, overwrite=True) == 3
     assert "activity-tracker-pg" in ds.read_text(encoding="utf-8")
+
+
+def test_put_rules_admin_auth_validation_and_push_rules_cli(tmp_path: Path) -> None:
+    storage_disabled = SqliteServerStorage(tmp_path / "srv_disabled.sqlite")
+    tokens = TokenRegistry({"tok_dev": DeviceIdentity(person_id="p1", device_id="d1")})
+    app_disabled = create_app(
+        storage=storage_disabled,
+        tokens=tokens,
+        rules_path=tmp_path / "rules_disabled.json",
+        admin_token="",
+    )
+    with TestClient(app_disabled) as tc:
+        res = tc.put(
+            "/api/v1/rules",
+            headers={"Authorization": "Bearer any"},
+            json={"version": 1, "rules": []},
+        )
+        assert res.status_code == 503
+
+    storage = SqliteServerStorage(tmp_path / "srv_admin.sqlite")
+    rules_path = tmp_path / "rules_srv.json"
+    app_admin = create_app(
+        storage=storage,
+        tokens=tokens,
+        rules_path=rules_path,
+        admin_token="adm_secret_123",
+    )
+    new_rules = {
+        "version": 4,
+        "rules": [
+            {
+                "name": "UploadedGame",
+                "match": {"app_regex": r"(?i)^uploadedgame(\.exe)?$"},
+                "category": "Gaming",
+                "app_label": "UploadedGame",
+                "ignore_afk": True,
+            }
+        ],
+    }
+
+    with TestClient(app_admin) as tc:
+        # Missing auth -> 401
+        assert tc.put("/api/v1/rules", json=new_rules).status_code == 401
+        # Regular device token -> 403
+        assert (
+            tc.put(
+                "/api/v1/rules",
+                headers={"Authorization": "Bearer tok_dev"},
+                json=new_rules,
+            ).status_code
+            == 403
+        )
+        # Invalid regex -> 422
+        assert (
+            tc.put(
+                "/api/v1/rules",
+                headers={"Authorization": "Bearer adm_secret_123"},
+                json={
+                    "version": 4,
+                    "rules": [
+                        {
+                            "name": "Broken",
+                            "match": {"app_regex": "[unclosed"},
+                            "category": "Sonstiges",
+                            "app_label": "Broken",
+                        }
+                    ],
+                },
+            ).status_code
+            == 422
+        )
+        # Valid admin upload -> 200 and updates GET /api/v1/rules + /api/v1/health
+        put_res = tc.put(
+            "/api/v1/rules",
+            headers={"Authorization": "Bearer adm_secret_123"},
+            json=new_rules,
+        )
+        assert put_res.status_code == 200
+        etag = put_res.headers["ETag"]
+        assert put_res.json() == {"version": 4, "rules_count": 1, "etag": etag}
+
+        get_res = tc.get("/api/v1/rules", headers={"Authorization": "Bearer tok_dev"})
+        assert get_res.status_code == 200
+        assert get_res.headers["ETag"] == etag
+        assert get_res.json()["version"] == 4
+        assert tc.get("/api/v1/health").json()["rules_version"] == 4
+
+        # Client push_rules via MockTransport
+        def _forward(req: httpx.Request) -> httpx.Response:
+            r = tc.request(
+                req.method,
+                req.url.path,
+                headers=dict(req.headers),
+                content=req.content,
+            )
+            return httpx.Response(status_code=r.status_code, headers=dict(r.headers), content=r.content)
+
+        local_rules_file = tmp_path / "rules.local.json"
+        local_rules_file.write_text(json.dumps(new_rules), encoding="utf-8")
+        with ServerSyncClient(
+            "http://server.local", "adm_secret_123", transport=httpx.MockTransport(_forward)
+        ) as sc:
+            push_res = sc.push_rules(local_rules_file, admin_token="adm_secret_123")
+            assert push_res.version == 4
+            assert push_res.rules_count == 1
+            assert push_res.etag == etag
+
+    # CLI push-rules smoke test
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text(
+        f"""
+[identity]
+person_id = "p1"
+device_id = "d1"
+os_type = "macos"
+
+[storage]
+db_path = "{(tmp_path / 'local.sqlite').as_posix()}"
+
+[server]
+base_url = "http://server.local"
+api_token = "tok_dev"
+admin_token = "adm_secret_123"
+""".strip(),
+        encoding="utf-8",
+    )
+    runner = CliRunner()
+    with patch("activity_tracker.cli.ServerSyncClient") as mock_cls:
+        mc = MagicMock()
+        mc.__enter__.return_value = mc
+        mc.__exit__.return_value = None
+        mc.push_rules.return_value = push_res
+        mock_cls.return_value = mc
+
+        cli_res = runner.invoke(
+            app, ["push-rules", str(local_rules_file), "--config", str(cfg_path)]
+        )
+        assert cli_res.exit_code == 0, cli_res.output
+        assert "v4, 1 Regeln" in cli_res.output

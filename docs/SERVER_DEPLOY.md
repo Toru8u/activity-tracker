@@ -24,12 +24,14 @@ Daraus das JSON für `ACTIVITY_TRACKER_TOKENS_JSON` zusammensetzen:
 
 ## 2. In Arcane deployen
 
-1. In **Arcane** einen neuen Stack/Project anlegen und den Inhalt von [compose.yml](../compose.yml) einfügen.
-2. Environment-Variablen setzen:
-   - `POSTGRES_PASSWORD`: starkes Datenbank-Passwort
-   - `GF_SECURITY_ADMIN_PASSWORD`: Grafana-Admin-Passwort
-   - `ACTIVITY_TRACKER_TOKENS_JSON`: dein Token-JSON aus Schritt 1
-   - Optional: `SERVER_PORT` (Standard `8080`), `GRAFANA_PORT` (Standard `3000`)
+1. In **Arcane** ein neues Projekt anlegen:
+   - **Compose-Feld:** Den Inhalt von [compose.yml](../compose.yml) **unverändert** einfügen.
+   - **`.env` / Environment-Feld:** Den Inhalt von [.env.example](../.env.example) einfügen und die 3 Pflichtfelder anpassen:
+     - `POSTGRES_PASSWORD`: starkes Passwort (nur `A-Za-z0-9`, da es in `DATABASE_URL` eingebettet wird)
+     - `GF_SECURITY_ADMIN_PASSWORD`: Grafana-Admin-Passwort
+     - `ACTIVITY_TRACKER_TOKENS_JSON`: einzeiliges JSON in einfachen Anführungszeichen (`'...'`) aus Schritt 1
+   - Optional: `SERVER_PORT` (Standard `8080`), `GRAFANA_PORT` (Standard `3000`).
+2. *(Falls Arcane ohne GHCR-Login pullt: auf GitHub unter **Packages → `activity-tracker-server` → Package settings** prüfen, ob Visibility auf **Public** steht.)*
 3. **Deploy** klicken:
    - `postgres` startet zuerst und legt das Volume `pg_data` an.
    - `server` erzeugt beim ersten Start automatisch das `activity_slices`-Schema in PostgreSQL und befüllt das Volume `grafana_provisioning` mit Datenquelle & Starter-Dashboard.
@@ -38,16 +40,22 @@ Daraus das JSON für `ACTIVITY_TRACKER_TOKENS_JSON` zusammensetzen:
 
 ---
 
-## 3. Zentrale Familien-Regeln (`rules.local.json`) hinterlegen
+## 3. Zentrale Familien-Regeln (`rules.local.json`) hinterlegen & aktualisieren
 
 Die zentrale Overlay-Datei liegt im Named Volume `server_data` unter `/data/rules.local.json`.
 
-- **Datei einspielen / aktualisieren** (z. B. nach `activity-tracker merge-rules`):
+- **Empfohlen: Direkt per HTTP hochladen (`push-rules`):**
+  1. In Arcane `.env` einmal `ACTIVITY_TRACKER_ADMIN_TOKEN=<ZUFALLS_ADMIN_TOKEN>` setzen und den Stack neu starten.
+  2. Auf deinem Admin-Rechner in `config.toml` unter `[server]` optional `admin_token = "<ZUFALLS_ADMIN_TOKEN>"` eintragen (alternativ per Env `ACTIVITY_TRACKER_ADMIN_TOKEN` oder Flag `--admin-token`).
+  3. Hochladen (validiert lokal & serverseitig, kein Neustart nötig):
+     ```bash
+     activity-tracker push-rules rules.local.json
+     ```
+- **Alternative (Fallback ohne Admin-Token):**
   ```bash
   docker cp rules.local.json <server-container-name>:/data/rules.local.json
   ```
 - Ein Container-Neustart ist **nicht** nötig – `GET /api/v1/rules` liest die Datei aktuell ein und aktualisiert das `ETag` automatisch.
-- *(Optional: `version` in `rules.local.json` hochzählen, damit `/api/v1/health` die neue Versionsnummer anzeigt.)*
 
 ---
 

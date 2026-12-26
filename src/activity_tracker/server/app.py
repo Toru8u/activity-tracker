@@ -9,14 +9,16 @@ import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException, Response, status
+from fastapi import Body, FastAPI, Header, HTTPException, Response, status
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 
 from activity_tracker.models import RulesConfig
 from activity_tracker.reducer import PrivacyReducer
-from activity_tracker.server.auth import TokenRegistry
+from activity_tracker.server.auth import TokenRegistry, extract_bearer_token, verify_admin_token
 from activity_tracker.server.schemas import (
     HealthResponse,
+    RulesUploadResponse,
     SliceBatchRequest,
     SliceBatchResponse,
 )
@@ -92,6 +94,7 @@ def create_app(
     storage: ServerStorage | None = None,
     tokens: TokenRegistry | None = None,
     rules_path: Path | None = None,
+    admin_token: str | None = None,
 ) -> FastAPI:
     """Application factory for the Activity Tracker Heimnetz server."""
     effective_rules_path = (
@@ -99,6 +102,11 @@ def create_app(
         if rules_path is not None
         else Path(os.environ.get("ACTIVITY_TRACKER_RULES_PATH", "/data/rules.local.json"))
     )
+    effective_admin_token = (
+        admin_token.strip()
+        if admin_token is not None
+        else os.environ.get("ACTIVITY_TRACKER_ADMIN_TOKEN", "").strip()
+    ) or None
     resolved_storage = storage
     resolved_tokens = tokens
 
@@ -184,5 +192,47 @@ def create_app(
         if if_none_match is not None and if_none_match.strip() == etag:
             return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers={"ETag": etag})
         return JSONResponse(content=payload, headers={"ETag": etag})
+
+    @app.put("/api/v1/rules", response_model=RulesUploadResponse)
+    def put_rules(
+        payload: dict[str, object] = Body(...),
+        authorization: str | None = Header(default=None),
+    ) -> Response:
+        if not effective_admin_token:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Admin rules upload is disabled (ACTIVITY_TRACKER_ADMIN_TOKEN not configured).",
+            )
+        if extract_bearer_token(authorization) is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or missing Bearer token.",
+            )
+        if not verify_admin_token(authorization, effective_admin_token):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin token required to update rules.",
+            )
+
+        try:
+            cfg = RulesConfig.model_validate(payload)
+            PrivacyReducer(cfg)
+        except (ValidationError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid rules payload: {exc}",
+            ) from exc
+
+        effective_rules_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = effective_rules_path.with_suffix(effective_rules_path.suffix + ".tmp")
+        tmp_path.write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        tmp_path.replace(effective_rules_path)
+
+        _, version, etag = load_server_rules_with_etag(effective_rules_path)
+        body = RulesUploadResponse(version=version, rules_count=len(cfg.rules), etag=etag)
+        return JSONResponse(content=body.model_dump(), headers={"ETag": etag})
 
     return app

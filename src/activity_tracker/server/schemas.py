@@ -82,3 +82,11 @@ class HealthResponse(BaseModel):
 
     status: Literal["ok"] = "ok"
     rules_version: int = 1
+
+
+class RulesUploadResponse(BaseModel):
+    """Response returned after validating and storing an updated rules overlay."""
+
+    version: int
+    rules_count: int
+    etag: str
