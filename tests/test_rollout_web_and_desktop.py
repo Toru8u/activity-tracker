@@ -94,6 +94,9 @@ def test_portal_admin_pages_and_setup_scripts(tmp_path: Path) -> None:
         # Setup scripts
         ps1 = tc.get("/setup/windows.ps1")
         assert ps1.status_code == 200
+        assert '$ErrorActionPreference = "Continue"' in ps1.text
+        assert "Invoke-Checked" in ps1.text
+        assert "--reinstall" in ps1.text
         assert "http://192.168.1.51:9001" in ps1.text
         assert "setup-schedule" in ps1.text
         assert "setup-shortcuts" in ps1.text
@@ -102,6 +105,7 @@ def test_portal_admin_pages_and_setup_scripts(tmp_path: Path) -> None:
         sh = tc.get("/setup/unix.sh")
         assert sh.status_code == 200
         assert sh.text.startswith("#!/usr/bin/env bash")
+        assert "--reinstall" in sh.text
         assert "http://192.168.1.51:9001" in sh.text
         assert "/dev/tty" in sh.text
         assert "setup-schedule" in sh.text

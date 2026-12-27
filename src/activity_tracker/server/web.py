@@ -25,7 +25,33 @@ def render_windows_setup_ps1(*, server_url: str, repo_zip_url: str) -> str:
     clean_repo = repo_zip_url.strip()
     ps_server = _escape_ps_single(clean_server)
     ps_repo = _escape_ps_single(clean_repo)
-    return f"""$ErrorActionPreference = "Stop"
+    return f"""$ErrorActionPreference = "Continue"
+if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {{
+    $PSNativeCommandUseErrorActionPreference = $false
+}}
+
+try {{
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+}} catch {{
+}}
+
+function Invoke-Checked {{
+    param(
+        [Parameter(Mandatory = $true)][string]$Exe,
+        [Parameter(Mandatory = $false)][string[]]$Args = @()
+    )
+    $global:LASTEXITCODE = 0
+    & $Exe @Args 2>&1 | ForEach-Object {{
+        if ($_ -is [System.Management.Automation.ErrorRecord]) {{
+            Write-Host $_.ToString()
+        }} else {{
+            Write-Host $_
+        }}
+    }}
+    if ($LASTEXITCODE -ne 0) {{
+        throw "$Exe schlug fehl (Exit-Code $LASTEXITCODE)."
+    }}
+}}
 
 $ServerUrl = '{ps_server}'
 $RepoZipUrl = '{ps_repo}'
@@ -46,7 +72,15 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {{
 
 # 2. activity-tracker von GitHub installieren / aktualisieren (kein Git noetig)
 Write-Host "[2/5] Installiere/aktualisiere activity-tracker..." -ForegroundColor Yellow
-uv tool install --upgrade $RepoZipUrl
+Invoke-Checked "uv" @("tool", "install", "--force", "--reinstall", $RepoZipUrl)
+try {{
+    & uv tool update-shell 2>$null | Out-Null
+    $UvBin = (& uv tool dir --bin 2>$null | Select-Object -First 1)
+    if (-not [string]::IsNullOrWhiteSpace($UvBin)) {{
+        $env:Path = "$($UvBin.Trim());$env:Path"
+    }}
+}} catch {{
+}}
 $env:Path = "$env:USERPROFILE\\.local\\bin;$env:Path"
 
 # 3. config.toml anlegen
@@ -109,14 +143,18 @@ rules_cache_path = "./data/server_rules.json"
 
 # 4. Auto-Sync (5 Min nach Login + alle 60 Min) & 2 Desktop-Verknuepfungen
 Write-Host "[4/5] Richte Auto-Sync (60 Min, ab 5 Min nach Login) und Desktop-Links ein..." -ForegroundColor Yellow
-activity-tracker setup-schedule --config $ConfigPath --interval-minutes 60 --login-delay-minutes 5
-activity-tracker setup-shortcuts --config $ConfigPath
+Invoke-Checked "activity-tracker" @("setup-schedule", "--config", $ConfigPath, "--interval-minutes", "60", "--login-delay-minutes", "5")
+Invoke-Checked "activity-tracker" @("setup-shortcuts", "--config", $ConfigPath)
 
 # 5. Diagnose & erster Sync (nicht abbrechen, falls ActivityWatch noch nicht gestartet ist)
 Write-Host "[5/5] Pruefe Verbindung und fuehre ersten Sync aus..." -ForegroundColor Yellow
 try {{
-    activity-tracker doctor --config $ConfigPath
-    activity-tracker sync --config $ConfigPath
+    Invoke-Checked "activity-tracker" @("doctor", "--config", $ConfigPath)
+}} catch {{
+    Write-Warning "Doctor noch nicht erfolgreich (laeuft ActivityWatch schon?): $_"
+}}
+try {{
+    Invoke-Checked "activity-tracker" @("sync", "--config", $ConfigPath)
 }} catch {{
     Write-Warning "Erster Sync noch nicht erfolgreich (laeuft ActivityWatch schon?): $_"
 }}
@@ -167,7 +205,8 @@ fi
 
 # 2. activity-tracker von GitHub installieren / aktualisieren (kein Git noetig)
 echo "[2/5] Installiere/aktualisiere activity-tracker..."
-uv tool install --upgrade "$REPO_ZIP_URL"
+uv tool install --force --reinstall "$REPO_ZIP_URL"
+uv tool update-shell >/dev/null 2>&1 || true
 export PATH="$HOME/.local/bin:$PATH"
 
 # Hilfsfunktion fuer Eingaben trotz `curl ... | bash`
