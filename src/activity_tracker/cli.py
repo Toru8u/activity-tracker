@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import webbrowser
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -12,6 +14,12 @@ import typer
 from activity_tracker.aggregator import aggregate_slices, floor_to_slice
 from activity_tracker.aw_client import ActivityWatchClient, ActivityWatchError
 from activity_tracker.config import AppConfig, load_config, load_effective_rules
+from activity_tracker.desktop import (
+    ReviewGapsServer,
+    install_schedule,
+    install_shortcuts,
+    uninstall_schedule,
+)
 from activity_tracker.gaps import collect_gaps, merge_proposal_files, render_gaps_editor_html
 from activity_tracker.merger import merge_events
 from activity_tracker.models import RulesConfig
@@ -798,7 +806,10 @@ def export_gaps(
     out_path = out if out is not None else Path(f"gaps_review_{cfg.identity.device_id}.{ext}")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if fmt == "html":
-        out_path.write_text(render_gaps_editor_html(gaps), encoding="utf-8")
+        out_path.write_text(
+            render_gaps_editor_html(gaps, server_portal_url=cfg.server.base_url),
+            encoding="utf-8",
+        )
     else:
         out_path.write_text(gaps.model_dump_json(indent=2) + "\n", encoding="utf-8")
 
@@ -856,3 +867,265 @@ def merge_rules(
                 f"  ! {incoming.name}: neu '{incoming.category} / {incoming.app_label}' "
                 f"vs. vorhanden '{existing.category} / {existing.app_label}'"
             )
+
+
+@app.command("review-gaps")
+def review_gaps(
+    hours: int | None = typer.Option(
+        None,
+        "--hours",
+        min=1,
+        help="Prüfzeitraum in Stunden (Standard aus config.toml, 240h = 10 Tage).",
+    ),
+    include_domains: bool = typer.Option(
+        False,
+        "--include-domains/--no-include-domains",
+        help="Opt-in: Zeigt zusätzlich Top-Domains aus 'Browsing / Browser' (nur Hostnamen, ohne private Fenster).",
+    ),
+    min_seconds: float = typer.Option(
+        10.0,
+        "--min-seconds",
+        min=0.0,
+        help="Mindestdauer in Sekunden pro Eintrag.",
+    ),
+    no_pull_rules: bool = typer.Option(
+        False,
+        "--no-pull-rules",
+        help="Aktuelle Server-Regeln vorher nicht abrufen.",
+    ),
+    no_open: bool = typer.Option(
+        False,
+        "--no-open",
+        help="Browser nicht automatisch öffnen (nur URL ausgeben).",
+    ),
+    config: Path = typer.Option(
+        Path("config.toml"),
+        "--config",
+        "-c",
+        help="Pfad zur config.toml.",
+    ),
+) -> None:
+    """Öffnet den lokalen Lücken-Editor im Browser mit direktem 'An Server senden'-Button."""
+    cfg = _load_app_config(config)
+    lookback = hours if hours is not None else cfg.processing.lookback_hours
+
+    if cfg.server.is_configured and not no_pull_rules:
+        try:
+            typer.echo(_run_pull_rules(cfg))
+        except ServerSyncError as exc:
+            typer.secho(
+                f"Warnung (offline): {exc} – fahre mit lokal gecachten Regeln fort.",
+                fg=typer.colors.YELLOW,
+            )
+
+    rules, _ = _load_app_rules(
+        cfg.storage.rules_path,
+        cfg.storage.rules_override_path,
+        cfg.server.rules_cache_path,
+    )
+
+    end = datetime.now(timezone.utc)
+    start = end - timedelta(hours=lookback)
+    try:
+        with ActivityWatchClient(
+            base_url=cfg.activitywatch.base_url,
+            timeout_sec=cfg.activitywatch.timeout_sec,
+        ) as client:
+            _, win_events, afk_events, web_events = client.fetch_window_and_afk_and_web(
+                start=start, end=end
+            )
+    except ActivityWatchError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+    gaps = collect_gaps(
+        window_events=win_events,
+        afk_events=afk_events,
+        web_events=web_events,
+        rules_config=rules,
+        person_id=cfg.identity.person_id,
+        device_id=cfg.identity.device_id,
+        os_type=cfg.identity.os_type,
+        hours=lookback,
+        range_start=start,
+        range_end=end,
+        include_domains=include_domains,
+        min_seconds=min_seconds,
+    )
+
+    submit_cb = None
+    if cfg.server.is_configured:
+        base_url = cfg.server.base_url
+        api_token = cfg.server.api_token
+        assert base_url is not None and api_token is not None
+
+        def _submit_to_server(payload: dict[str, object], note: str) -> dict[str, object]:
+            with ServerSyncClient(
+                base_url=base_url,
+                api_token=api_token,
+                timeout_sec=cfg.server.timeout_sec,
+            ) as sync_client:
+                res = sync_client.submit_proposal(payload, note=note)
+            return {
+                "id": res.id,
+                "person_id": res.person_id,
+                "device_id": res.device_id,
+                "rules_count": res.rules_count,
+                "status": res.status,
+            }
+
+        submit_cb = _submit_to_server
+
+    server = ReviewGapsServer(
+        gaps,
+        submit_callback=submit_cb,
+        server_portal_url=cfg.server.base_url,
+    )
+    url = server.start()
+    typer.echo(
+        f"Lokaler Regel-Lücken-Editor gestartet ({lookback}h, {len(gaps.apps)} Apps): {url}"
+    )
+    if not cfg.server.is_configured:
+        typer.secho(
+            "Hinweis: Kein [server] in config.toml konfiguriert – nur lokaler JSON-Download aktiv.",
+            fg=typer.colors.YELLOW,
+        )
+    typer.echo("Zum Beenden im Browser auf 'Fertig / Beenden' klicken oder Strg+C drücken.")
+    if not no_open:
+        webbrowser.open(url)
+    try:
+        server.wait()
+    finally:
+        server.stop()
+
+
+@app.command("submit-proposal")
+def submit_proposal(
+    proposal_file: Path = typer.Argument(
+        ...,
+        help="Pfad zur gespeicherten rules_proposal_*.json Datei.",
+    ),
+    note: str = typer.Option(
+        "",
+        "--note",
+        help="Optionale kurze Notiz für den Admin.",
+    ),
+    config: Path = typer.Option(
+        Path("config.toml"),
+        "--config",
+        "-c",
+        help="Pfad zur config.toml.",
+    ),
+) -> None:
+    """Sendet eine gespeicherte Regel-Vorschlags-Datei per Gerätetoken an den Server."""
+    cfg = _load_app_config(config)
+    base_url, api_token = _require_server_config(cfg)
+    if not proposal_file.exists():
+        typer.secho(f"Vorschlagsdatei nicht gefunden: {proposal_file}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+
+    try:
+        payload = json.loads(proposal_file.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("JSON-Objekt erwartet.")
+        with ServerSyncClient(
+            base_url=base_url,
+            api_token=api_token,
+            timeout_sec=cfg.server.timeout_sec,
+        ) as client:
+            res = client.submit_proposal(payload, note=note)
+    except Exception as exc:
+        typer.secho(f"FEHLER beim Einreichen: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(
+        f"Vorschlag eingereicht: {res.id} ({res.person_id} / {res.device_id}, {res.rules_count} Regeln)."
+    )
+
+
+@app.command("setup-schedule")
+def setup_schedule(
+    interval_minutes: int = typer.Option(
+        60,
+        "--interval-minutes",
+        min=5,
+        help="Intervall in Minuten für den Hintergrund-Sync.",
+    ),
+    login_delay_minutes: int = typer.Option(
+        5,
+        "--login-delay-minutes",
+        min=0,
+        help="Startverzögerung nach dem Login in Minuten (Windows / Linux).",
+    ),
+    uninstall: bool = typer.Option(
+        False,
+        "--uninstall",
+        help="Entfernt den eingerichteten Hintergrund-Sync wieder.",
+    ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Nur anzeigen, keine Dateien oder System-Tasks ändern.",
+    ),
+    config: Path = typer.Option(
+        Path("config.toml"),
+        "--config",
+        "-c",
+        help="Pfad zur config.toml.",
+    ),
+) -> None:
+    """Richtet den automatischen Hintergrund-Sync ein (Windows Task / macOS LaunchAgent / systemd)."""
+    cfg = _load_app_config(config)
+    if uninstall:
+        res = uninstall_schedule(
+            config,
+            device_id=cfg.identity.device_id,
+            os_type=cfg.identity.os_type,
+            dry_run=dry_run,
+        )
+    else:
+        res = install_schedule(
+            config,
+            device_id=cfg.identity.device_id,
+            os_type=cfg.identity.os_type,
+            interval_minutes=interval_minutes,
+            login_delay_minutes=login_delay_minutes,
+            dry_run=dry_run,
+        )
+    prefix = "[DRY-RUN] " if dry_run else ""
+    typer.echo(f"{prefix}{res.description}")
+    for f in res.files:
+        typer.echo(f"  - {f}")
+
+
+@app.command("setup-shortcuts")
+def setup_shortcuts(
+    desktop_dir: Path | None = typer.Option(
+        None,
+        "--desktop-dir",
+        help="Zielordner für die Verknüpfungen (Standard: ~/Desktop).",
+    ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Nur anzeigen, keine Dateien erstellen.",
+    ),
+    config: Path = typer.Option(
+        Path("config.toml"),
+        "--config",
+        "-c",
+        help="Pfad zur config.toml.",
+    ),
+) -> None:
+    """Erstellt 2 Desktop-Links: 'Jetzt syncen' und 'Regel-Luecken'."""
+    cfg = _load_app_config(config)
+    paths = install_shortcuts(
+        config,
+        os_type=cfg.identity.os_type,
+        desktop_dir=desktop_dir,
+        dry_run=dry_run,
+    )
+    prefix = "[DRY-RUN] " if dry_run else ""
+    typer.echo(f"{prefix}Desktop-Verknüpfungen eingerichtet:")
+    for p in paths:
+        typer.echo(f"  - {p}")

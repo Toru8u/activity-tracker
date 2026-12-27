@@ -113,7 +113,7 @@ def test_collect_gaps_apps_afk_heuristic_and_private_domain_isolation(
     assert [d.domain for d in report_with_domains.domains] == ["indie-stream.example"]
     dom = report_with_domains.domains[0]
     assert dom.afk_audible_sec == 200.0
-    assert dom.suggested_category == "Video"
+    assert dom.suggested_category == "Unterhaltung"
     assert dom.suggested_label == "Streaming"
     assert dom.suggested_audible is True
 
@@ -150,6 +150,19 @@ def test_render_gaps_editor_html_safe_and_offline(rules_config: RulesConfig) -> 
     assert "container-type: inline-size" in html
     assert "Test<\\/script>App" in html
     assert re.search(r"<(script|link)\b[^>]+(src|href)=[\"']https?://", html, re.IGNORECASE) is None
+
+    # Direct-submit mode renders button + CSRF config without ever embedding api_token
+    html_submit = render_gaps_editor_html(
+        report,
+        submit_url="/local-submit",
+        close_url="/local-close",
+        submit_csrf_token="csrf_test_123",
+        server_portal_url="http://192.168.1.51:9001",
+    )
+    assert "btn-submit-server" in html_submit
+    assert "/local-submit" in html_submit
+    assert "csrf_test_123" in html_submit
+    assert "api_token" not in html_submit
 
 
 def test_merge_proposal_files_adds_deduplicates_and_detects_conflicts(tmp_path: Path) -> None:

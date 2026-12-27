@@ -27,9 +27,9 @@ _DEFAULT_CATEGORIES = (
     "Produktivität",
     "Kommunikation",
     "Gaming",
-    "Gaming-Launcher",
-    "Video",
     "Unterhaltung",
+    "News",
+    "Shopping",
     "System",
     "Browsing",
     "Sonstiges",
@@ -85,7 +85,7 @@ _APP_KEYWORD_SUGGESTIONS: tuple[tuple[tuple[str, ...], str, str, bool, str], ...
     ),
     (
         ("heroic", "lutris", "gog", "battle.net", "ubisoft", "ea app", "prism", "curseforge"),
-        "Gaming-Launcher",
+        "Gaming",
         "Launcher",
         False,
         "Gaming-Launcher erkannt",
@@ -240,9 +240,9 @@ def suggest_domain_rule(
     """Return (category, app_label, audible_only, hint) heuristic suggestion for a domain."""
     lowered = domain.lower()
     if afk_audible_sec >= 60.0 and afk_audible_sec >= not_afk_sec * 0.25:
-        return "Video", "Streaming", True, "Audio bei AFK (Streaming)"
+        return "Unterhaltung", "Streaming", True, "Audio bei AFK (Streaming)"
     if any(kw in lowered for kw in _DOMAIN_VIDEO_KEYWORDS):
-        return "Video", "Streaming", False, "Video-/Streaming-Domain erkannt"
+        return "Unterhaltung", "Streaming", False, "Video-/Streaming-Domain erkannt"
     if any(kw in lowered for kw in _DOMAIN_MUSIC_KEYWORDS):
         return "Unterhaltung", "Musik", False, "Musik-Domain erkannt"
     if any(kw in lowered for kw in _DOMAIN_DEV_KEYWORDS):
@@ -453,10 +453,33 @@ def collect_gaps(
     )
 
 
-def render_gaps_editor_html(report: GapsReport) -> str:
-    """Render a standalone, 100% offline HTML/JS rule-review editor."""
+def render_gaps_editor_html(
+    report: GapsReport,
+    *,
+    submit_url: str | None = None,
+    close_url: str | None = None,
+    submit_csrf_token: str | None = None,
+    server_portal_url: str | None = None,
+) -> str:
+    """Render a standalone local HTML/JS rule-review editor.
+
+    Never embeds any server api_token. When `submit_url` is given (used by the
+    ephemeral loopback `review-gaps` server), a direct-submit button forwards
+    only the user-selected rules using the local CSRF token.
+    """
     embedded_json = report.model_dump_json().replace("</", "<\\/")
-    return _HTML_EDITOR_TEMPLATE.replace("__GAPS_DATA_JSON__", embedded_json)
+    editor_config = {
+        "submit_url": submit_url,
+        "close_url": close_url,
+        "submit_csrf_token": submit_csrf_token,
+        "server_portal_url": server_portal_url,
+    }
+    config_json = json.dumps(editor_config, ensure_ascii=False).replace("</", "<\\/")
+    return (
+        _HTML_EDITOR_TEMPLATE
+        .replace("__GAPS_DATA_JSON__", embedded_json)
+        .replace("__EDITOR_CONFIG_JSON__", config_json)
+    )
 
 
 def _match_signature(rule: Rule) -> tuple[tuple[str, object], ...]:
@@ -838,6 +861,73 @@ _HTML_EDITOR_TEMPLATE = """<!doctype html>
       font-size: 0.92rem;
     }
 
+    .submit-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      align-items: end;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+    }
+
+    .submit-bar .field {
+      flex: 1 1 260px;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .submit-bar label {
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .feedback {
+      border-radius: 8px;
+      padding: 0.7rem 0.95rem;
+      font-size: 0.9rem;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+
+    .feedback.ok {
+      border-color: #1a7f37;
+      background: #dafbe1;
+      color: #116329;
+    }
+
+    .feedback.err {
+      border-color: #cf222e;
+      background: #ffebe9;
+      color: #82071e;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .feedback.ok {
+        border-color: #3fb950;
+        background: #12261e;
+        color: #7ee787;
+      }
+
+      .feedback.err {
+        border-color: #f85149;
+        background: #301719;
+        color: #ffa198;
+      }
+    }
+
+    .portal-hint {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .portal-hint a {
+      color: var(--accent);
+    }
+
     @container (width < 720px) {
       table, thead, tbody, tr, th, td {
         display: block;
@@ -883,11 +973,22 @@ _HTML_EDITOR_TEMPLATE = """<!doctype html>
       <p class="meta" id="meta-line"></p>
     </header>
 
-    <div class="notice">
-      <strong>100 % lokal &amp; privat:</strong> Diese Datei läuft offline im Browser und sendet nichts automatisch.
-      Nur angehakte Zeilen mit Kategorie landen in der exportierten <code>rules_proposal_*.json</code>.
-      Fenstertitel und URL-Pfade sind hier nicht enthalten.
+    <div class="notice" id="privacy-notice">
+      <strong>100 % lokal &amp; privat:</strong> Diese Seite läuft lokal auf deinem Rechner und sendet nichts automatisch.
+      Nur angehakte Zeilen mit Kategorie landen in der exportierten <code>rules_proposal_*.json</code> bzw. beim Klick auf
+      „Direkt an Server senden“. Fenstertitel und URL-Pfade sind hier nicht enthalten.
     </div>
+
+    <div class="submit-bar" id="server-submit-bar" hidden>
+      <div class="field">
+        <label for="proposal-note">Notiz für Admin (optional)</label>
+        <input type="text" id="proposal-note" maxlength="300" placeholder="z. B. Neue Spiele / Tools vom Wochenende">
+      </div>
+      <button type="button" class="primary" id="btn-submit-server">Direkt an Server senden</button>
+      <button type="button" id="btn-close-server" hidden>Fertig / Beenden</button>
+    </div>
+
+    <div class="feedback" id="submit-feedback" role="status" aria-live="polite" hidden></div>
 
     <div class="toolbar">
       <button type="button" id="btn-select-suggested">Alle mit Vorschlag wählen</button>
@@ -896,6 +997,10 @@ _HTML_EDITOR_TEMPLATE = """<!doctype html>
       <button type="button" id="btn-copy">JSON kopieren</button>
       <span class="status" id="status-line" aria-live="polite"></span>
     </div>
+
+    <p class="portal-hint" id="portal-hint" hidden>
+      Alternativ: <a id="portal-upload-link" href="#">Gespeicherte JSON-Datei auf dem Server hochladen</a>
+    </p>
 
     <section class="card">
       <h2 id="apps-heading">Nicht zugeordnete Apps</h2>
@@ -916,10 +1021,13 @@ _HTML_EDITOR_TEMPLATE = """<!doctype html>
   </main>
 
   <script id="gaps-data" type="application/json">__GAPS_DATA_JSON__</script>
+  <script id="editor-config" type="application/json">__EDITOR_CONFIG_JSON__</script>
   <script>
     (function () {
       const dataEl = document.getElementById("gaps-data");
+      const cfgEl = document.getElementById("editor-config");
       const report = JSON.parse(dataEl.textContent || "{}");
+      const editorCfg = JSON.parse(cfgEl.textContent || "{}");
       const categories = report.available_categories || [];
       const rowStates = [];
 
@@ -1184,17 +1292,136 @@ _HTML_EDITOR_TEMPLATE = """<!doctype html>
         URL.revokeObjectURL(url);
       });
 
+      function legacyCopy(text) {
+        const previousFocus = document.activeElement;
+        const field = document.createElement("textarea");
+        field.value = text;
+        field.setAttribute("readonly", "");
+        field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+        document.body.appendChild(field);
+        field.select();
+        try {
+          return document.execCommand("copy");
+        } catch (_err) {
+          return false;
+        } finally {
+          field.remove();
+          if (previousFocus && typeof previousFocus.focus === "function") {
+            previousFocus.focus({ preventScroll: true });
+          }
+        }
+      }
+
+      let lastStatusMsg = "";
+      function setStatus(message) {
+        const statusEl = document.getElementById("status-line");
+        let text = message;
+        if (text === lastStatusMsg) text += "\u00A0";
+        lastStatusMsg = text;
+        statusEl.textContent = text;
+      }
+
+      function showFeedback(kind, message) {
+        const fb = document.getElementById("submit-feedback");
+        fb.hidden = false;
+        fb.className = "feedback " + (kind === "ok" ? "ok" : "err");
+        fb.textContent = message;
+      }
+
       document.getElementById("btn-copy").addEventListener("click", async () => {
         const text = JSON.stringify(buildProposalPayload(), null, 2);
-        const statusEl = document.getElementById("status-line");
         try {
+          if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+            throw new Error("Clipboard API unavailable");
+          }
           await navigator.clipboard.writeText(text);
-          statusEl.textContent = "JSON in Zwischenablage kopiert";
+          setStatus("JSON in Zwischenablage kopiert");
         } catch (_err) {
-          document.getElementById("preview-details").open = true;
-          statusEl.textContent = "Kopieren blockiert – bitte Vorschau manuell markieren";
+          if (legacyCopy(text)) {
+            setStatus("JSON in Zwischenablage kopiert");
+          } else {
+            document.getElementById("preview-details").open = true;
+            setStatus("Kopieren blockiert – bitte Vorschau manuell markieren");
+          }
         }
       });
+
+      if (editorCfg.server_portal_url) {
+        const cleanPortal = String(editorCfg.server_portal_url).replace(/\\/+$/, "");
+        document.getElementById("portal-upload-link").href = cleanPortal + "/#upload";
+        document.getElementById("portal-hint").hidden = false;
+      }
+
+      if (editorCfg.submit_url) {
+        const submitBar = document.getElementById("server-submit-bar");
+        submitBar.hidden = false;
+        document.getElementById("btn-download").classList.remove("primary");
+
+        const submitBtn = document.getElementById("btn-submit-server");
+        submitBtn.addEventListener("click", async () => {
+          const payload = buildProposalPayload();
+          if (!payload.rules.length) {
+            showFeedback("err", "Bitte mindestens eine Regel mit Kategorie auswählen.");
+            return;
+          }
+          const noteInput = document.getElementById("proposal-note");
+          const body = {
+            version: payload.version,
+            rules: payload.rules,
+            note: (noteInput.value || "").trim().slice(0, 300),
+          };
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Sende...";
+          try {
+            const resp = await fetch(editorCfg.submit_url, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Local-Token": editorCfg.submit_csrf_token || "",
+              },
+              body: JSON.stringify(body),
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+              throw new Error(data.detail || ("HTTP " + resp.status));
+            }
+            showFeedback(
+              "ok",
+              "Vorschlag erfolgreich eingereicht! ID: " + (data.id || "?") +
+                " (" + (data.rules_count || payload.rules.length) + " Regeln). Du kannst dieses Fenster jetzt schließen oder auf „Fertig / Beenden“ klicken."
+            );
+            setStatus("An Server gesendet");
+          } catch (err) {
+            showFeedback(
+              "err",
+              "Senden fehlgeschlagen: " + (err && err.message ? err.message : String(err)) +
+                " – Nutze alternativ „Regel-Vorschlag speichern (JSON)“ und lade die Datei auf dem Server hoch."
+            );
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Direkt an Server senden";
+          }
+        });
+      }
+
+      if (editorCfg.close_url) {
+        document.getElementById("server-submit-bar").hidden = false;
+        const closeBtn = document.getElementById("btn-close-server");
+        closeBtn.hidden = false;
+        closeBtn.addEventListener("click", async () => {
+          closeBtn.disabled = true;
+          try {
+            await fetch(editorCfg.close_url, {
+              method: "POST",
+              headers: { "X-Local-Token": editorCfg.submit_csrf_token || "" },
+            });
+          } catch (_err) {
+            // ignore shutdown network drop
+          }
+          showFeedback("ok", "Lokaler Editor beendet. Dieses Browser-Tab kann jetzt geschlossen werden.");
+          window.close();
+        });
+      }
     })();
   </script>
 </body>

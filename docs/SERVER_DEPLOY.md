@@ -37,12 +37,14 @@ Daraus das JSON für `ACTIVITY_TRACKER_TOKENS_JSON` zusammensetzen:
    - `server` erzeugt beim ersten Start automatisch das `activity_slices`-Schema in PostgreSQL und befüllt das Volume `grafana_provisioning` mit Datenquelle & Starter-Dashboard.
    - `grafana` startet automatisch mit dem fertigen Dashboard **„Activity Tracker – Übersicht“** (`http://<server-ip>:3000`).
 4. Health-Check prüfen: `http://<server-ip>:8080/api/v1/health` → `{"status":"ok","rules_version":1}`.
+5. **Web-Portal öffnen:** `http://<server-ip>:8080/` bietet die Installationsanleitung pro OS, Copy-Paste-Einzeiler (`/setup/windows.ps1`, `/setup/unix.sh`), den Grafana-Link und den Web-Upload-Fallback für `rules_proposal_*.json`.
+6. **Admin-Bereich (`/admin`):** `http://<server-ip>:8080/admin` (geschützt mit `ACTIVITY_TRACKER_ADMIN_TOKEN`) ermöglicht Diff-Prüfung, **1-Klick-Merge** von Vorschlägen, JSON-Downloads sowie **1-Klick-Rollback** aus automatischen Regel-Backups (`/data/rules_backups/`).
 
 ---
 
 ## 3. Zentrale Familien-Regeln (`rules.local.json`) hinterlegen & aktualisieren
 
-Die zentrale Overlay-Datei liegt im Named Volume `server_data` unter `/data/rules.local.json`.
+Die zentrale Overlay-Datei liegt im Named Volume `server_data` unter `/data/rules.local.json`. Automatische Backups vor jedem `push-rules`, Merge oder Rollback liegen unter `/data/rules_backups/`, eingereichte Vorschläge unter `/data/proposals/`.
 
 - **Empfohlen: Direkt per HTTP hochladen (`push-rules`):**
   1. In Arcane `.env` einmal `ACTIVITY_TRACKER_ADMIN_TOKEN=<ZUFALLS_ADMIN_TOKEN>` setzen und den Stack neu starten.

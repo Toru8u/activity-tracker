@@ -121,12 +121,36 @@ Antworten:
 
 ### 3.4 Zentrale Familien-Regeln hochladen — `PUT /api/v1/rules`
 
-Aktualisiert die zentrale Overlay-Datei (`/data/rules.local.json`) atomar per HTTP – ganz ohne `docker cp` oder SSH.
+Aktualisiert die zentrale Overlay-Datei (`/data/rules.local.json`) atomar per HTTP – ganz ohne `docker cp` oder SSH. Vor dem Überschreiben legt der Server automatisch ein Backup unter `/data/rules_backups/` an.
 
 - **Auth:** Erfordert das separate Admin-Token `ACTIVITY_TRACKER_ADMIN_TOKEN` als `Authorization: Bearer <admin_token>`. Normale Geräte-Tokens werden mit `403 Forbidden` abgewiesen.
 - **Body:** Gültiges `RulesConfig`-JSON (wird per Pydantic inkl. Regex-Kompilierung validiert).
 - **Antwort (`200 OK`):** `{"version": 3, "rules_count": 16, "etag": "\"rules-v3-...\""}` inkl. `ETag`-Header.
 - **Fehlercodes:** `503` (Admin-Token serverseitig nicht gesetzt), `401` (Token fehlt), `403` (kein Admin-Token), `422` (ungültiges JSON oder Regex).
+
+### 3.5 Regel-Vorschlag einreichen — `POST /api/v1/proposals`
+
+Nimmt vom lokalen Lücken-Editor (`review-gaps`) oder dem Web-Upload-Fallback auf `/` geprüfte Regel-Vorschläge entgegen.
+
+- **Privacy-by-Design:** Striktes Schema (`extra="forbid"`): erlaubt sind nur `version`, `rules` (validierte `Rule`-Objekte inkl. Regex-Kompilierung) und optional `note` (max. 300 Zeichen). Keine URLs, Pfade oder Fenstertitel.
+- **Auth:** Geräte-Token (automatisch mit `(person_id, device_id)` und UTC-Datum gespeichert) oder Admin-Token.
+- **Antwort (`201 Created`):** `ProposalSummary` (`id`, `person_id`, `device_id`, `submitted_at`, `rules_count`, `status`, `note`, `filename`).
+
+### 3.6 Web-Portal, Setup-Skripte & Admin-Endpunkte
+
+- `GET /`: Öffentliches Heimnetz-Portal (Installationsanleitung pro OS, Grafana-Link, Copy-Paste-Einzeiler, Web-Upload-Fallback).
+- `GET /setup/windows.ps1` & `GET /setup/unix.sh`: Dynamisch auf die Server-URL parametrisierte Einzeiler-Setup-Skripte.
+- `GET /admin`: Weboberfläche für Admin-Merge & Rollback (Token wird per `Authorization: Bearer` gesendet, nie als URL-Parameter).
+- Alle `/api/v1/admin/*`-Endpunkte erfordern `ACTIVITY_TRACKER_ADMIN_TOKEN`:
+  - `GET /api/v1/admin/status`
+  - `GET /api/v1/admin/rules` (Download aktive `rules.local.json`)
+  - `GET /api/v1/admin/proposals`
+  - `GET /api/v1/admin/proposals/{id}` (inkl. Regel-Diff: `new` / `duplicate` / `conflict`)
+  - `GET /api/v1/admin/proposals/{id}/download`
+  - `POST /api/v1/admin/proposals/{id}/merge` (selektiver 1-Klick-Merge mit Auto-Backup & Versions-Bump)
+  - `POST /api/v1/admin/proposals/{id}/dismiss`
+  - `DELETE /api/v1/admin/proposals/{id}`
+  - `GET /api/v1/admin/backups`, `GET /api/v1/admin/backups/{id}/download`, `POST /api/v1/admin/backups/{id}/restore` (legt vorher selbst ein Backup des aktuellen Stands an)
 
 ---
 

@@ -47,6 +47,18 @@ class PushRulesResult:
     etag: str | None
 
 
+@dataclass(frozen=True)
+class SubmitProposalResult:
+    """Result of submitting a privacy-reduced rule proposal to the server."""
+
+    id: str
+    person_id: str
+    device_id: str
+    submitted_at: str
+    rules_count: int
+    status: str
+
+
 def _iso_utc(dt: datetime) -> str:
     return ensure_utc(dt).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -224,4 +236,44 @@ class ServerSyncClient:
             version=int(data["version"]),
             rules_count=int(data["rules_count"]),
             etag=resp.headers.get("ETag") or data.get("etag"),
+        )
+
+    def submit_proposal(
+        self,
+        payload: dict[str, object],
+        *,
+        note: str = "",
+    ) -> SubmitProposalResult:
+        """Validate locally and submit a rule proposal via POST /api/v1/proposals."""
+        rules_raw = payload.get("rules", [])
+        version_raw = payload.get("version", 1)
+        cfg = RulesConfig.model_validate({"version": version_raw, "rules": rules_raw})
+        PrivacyReducer(cfg)
+
+        body = {
+            "version": cfg.version,
+            "rules": [r.model_dump(exclude_none=True) for r in cfg.rules],
+            "note": note.strip()[:300],
+        }
+
+        try:
+            resp = self._client.post("/api/v1/proposals", json=body)
+        except httpx.HTTPError as exc:
+            raise ServerSyncError(
+                f"Einreichen des Vorschlags an {self._base_url} fehlgeschlagen: {exc}"
+            ) from exc
+
+        if resp.status_code not in (200, 201):
+            raise ServerSyncError(
+                f"Server lehnte Vorschlag ab ({resp.status_code}): {resp.text}"
+            )
+
+        data = resp.json()
+        return SubmitProposalResult(
+            id=str(data["id"]),
+            person_id=str(data["person_id"]),
+            device_id=str(data["device_id"]),
+            submitted_at=str(data["submitted_at"]),
+            rules_count=int(data["rules_count"]),
+            status=str(data["status"]),
         )

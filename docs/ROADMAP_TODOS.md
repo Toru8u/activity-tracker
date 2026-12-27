@@ -41,5 +41,11 @@
   - 10 Tage (`240h`) Standard-Lookback, Offline-Puffer über `synced_at`, kombinierter Befehl `activity-tracker sync`.
 - [x] **Multi-Arch Docker-Image (`Dockerfile` + `.github/workflows/docker.yml` → GHCR):** Automatischer Build (`linux/amd64`, `linux/arm64`).
 - [x] **Standalone `compose.yml` für Arcane inkl. Grafana:** Automatische Provisionierung von PostgreSQL-Datenquelle & Starter-Dashboard (`deploy/grafana/provisioning/`), komplett ohne Host-Bind-Mounts ([SERVER_DEPLOY.md](SERVER_DEPLOY.md)).
-- [ ] **Im Heimnetz ausrollen:** Image nach Push in Arcane deployen, Gerätetokens vergeben und erste `sync`-Läufe prüfen.
-- [ ] **Optional später:** Automatischer Hintergrund-Sync (`install-schedule` für `launchd`, Aufgabenplanung, `systemd --user`).
+- [x] **Rollout-Web-Portal & Admin-Merge (`/` & `/admin`):**
+  - Installationsanleitung pro OS inkl. Copy-Paste-Einzeiler (`/setup/windows.ps1`, `/setup/unix.sh`)
+  - Lokaler Editor `review-gaps` mit direktem **„An Server senden“**-Button (ohne `api_token` im HTML) + Web-Upload-Fallback auf `/`
+  - Admin-Bereich `/admin` mit Regel-Diff, **1-Klick-Merge**, Download für manuellen Merge und automatischen Regel-Backups / Rollback
+- [x] **Auto-Sync & Desktop-Verknüpfungen (`setup-schedule`, `setup-shortcuts`):**
+  - Hintergrund-Sync 5 Min. nach Login + alle 60 Min. (Windows Task Scheduler unsichtbar via VBScript, macOS `launchd`, Linux `systemd --user`)
+  - Zwei Desktop-Links: **„Activity Tracker – Jetzt syncen“** und **„Activity Tracker – Regel-Lücken“**
+- [ ] **Im Heimnetz ausrollen:** Image nach Push in Arcane deployen, Gerätetokens vergeben und Familienrechner per Einzeiler einrichten.

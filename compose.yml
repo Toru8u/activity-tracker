@@ -31,6 +31,8 @@ services:
       # Optional: Admin-Token für PUT /api/v1/rules (activity-tracker push-rules)
       ACTIVITY_TRACKER_ADMIN_TOKEN: ${ACTIVITY_TRACKER_ADMIN_TOKEN:-}
       # Befüllt das Grafana-Provisioning-Volume automatisch beim Start:
+      GRAFANA_PORT: ${GRAFANA_PORT:-3000}
+      GRAFANA_URL: ${GRAFANA_URL:-}
       GRAFANA_PROVISIONING_TARGET: /grafana-provisioning
       GRAFANA_PROVISIONING_OVERWRITE: ${GRAFANA_PROVISIONING_OVERWRITE:-false}
     volumes:
