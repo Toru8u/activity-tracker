@@ -77,6 +77,9 @@ def test_portal_admin_pages_and_setup_scripts(tmp_path: Path) -> None:
         assert 'id="proposal-upload-form"' in body
         assert 'command="--copy"' in body
         assert "legacyCopy" in body
+        assert 'href="/manifest.webmanifest"' in body
+        assert 'href="/apple-touch-icon.png"' in body
+        assert 'href="/icon.svg"' in body
         assert re.search(r"<(script|link)\b[^>]+(src|href)=[\"']https?://", body, re.IGNORECASE) is None
 
         # Admin page uses native <dialog> without redundant role="dialog" / aria-modal
@@ -89,7 +92,35 @@ def test_portal_admin_pages_and_setup_scripts(tmp_path: Path) -> None:
         assert "overscroll-behavior: contain" in admin_html
         assert "http://192.168.1.51:9002" in admin_html
         assert "adm_secret_xyz" not in admin_html
+        assert 'href="/admin/manifest.webmanifest"' in admin_html
+        assert 'href="/apple-touch-icon.png"' in admin_html
+        assert 'id="remember-admin-token"' in admin_html
+        assert "localStorage" in admin_html
         assert re.search(r"<(script|link)\b[^>]+(src|href)=[\"']https?://", admin_html, re.IGNORECASE) is None
+
+        # Icons and PWA manifests
+        svg = tc.get("/icon.svg")
+        assert svg.status_code == 200
+        assert "image/svg+xml" in svg.headers["content-type"]
+        assert "<svg" in svg.text
+
+        for icon_path in ("/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/favicon.ico"):
+            resp = tc.get(icon_path)
+            assert resp.status_code == 200, icon_path
+            assert "image/png" in resp.headers["content-type"]
+            assert resp.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+        m_portal = tc.get("/manifest.webmanifest")
+        assert m_portal.status_code == 200
+        assert "application/manifest+json" in m_portal.headers["content-type"]
+        assert m_portal.json()["start_url"] == "/"
+        assert m_portal.json()["display"] == "standalone"
+
+        m_admin = tc.get("/admin/manifest.webmanifest")
+        assert m_admin.status_code == 200
+        assert "application/manifest+json" in m_admin.headers["content-type"]
+        assert m_admin.json()["start_url"] == "/admin"
+        assert m_admin.json()["short_name"] == "AT Admin"
 
         # Setup scripts
         ps1 = tc.get("/setup/windows.ps1")

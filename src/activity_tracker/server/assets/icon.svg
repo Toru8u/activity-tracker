@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Activity Tracker Icon">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <!-- Full-bleed background for clean iOS/Android rounded masks -->
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- Subtle outer track ring -->
+  <circle cx="256" cy="256" r="168" fill="none" stroke="#334155" stroke-width="26"/>
+  <!-- Active progress arc (~75% clockwise from top) -->
+  <circle cx="256" cy="256" r="168" fill="none" stroke="url(#ring)" stroke-width="26"
+          stroke-linecap="round" stroke-dasharray="792 1056" transform="rotate(-90 256 256)"/>
+  <!-- Three category bars inside ring -->
+  <rect x="172" y="256" width="40" height="92" rx="14" fill="#38bdf8"/>
+  <rect x="236" y="176" width="40" height="172" rx="14" fill="#22c55e"/>
+  <rect x="300" y="220" width="40" height="128" rx="14" fill="#f59e0b"/>
+  <!-- Accent dot at 12 o'clock -->
+  <circle cx="256" cy="88" r="10" fill="#e0f2fe"/>
+</svg>

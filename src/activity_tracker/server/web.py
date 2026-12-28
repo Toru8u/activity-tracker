@@ -469,6 +469,12 @@ _SHARED_CSS = """
       gap: 0.35rem;
     }
 
+    @media (pointer: coarse) {
+      a.btn, button {
+        min-block-size: 44px;
+      }
+    }
+
     a.btn.primary, button.primary {
       background: var(--accent);
       color: var(--accent-text);
@@ -933,6 +939,16 @@ def render_portal_html(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Activity Tracker">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <title>Activity Tracker – Heimnetz-Portal</title>
   <style>{_SHARED_CSS}</style>
 </head>
@@ -1246,6 +1262,16 @@ def render_admin_html(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="AT Admin">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/admin/manifest.webmanifest">
   <title>Activity Tracker – Admin &amp; Regel-Merge</title>
   <style>{_SHARED_CSS}</style>
 </head>
@@ -1257,8 +1283,8 @@ def render_admin_html(
         <p class="subtitle">Server: <span class="mono">{esc_server}</span></p>
       </div>
       <nav class="actions" aria-label="Admin-Navigation">
+        <a class="btn primary" href="{esc_grafana}" target="_blank" rel="noopener noreferrer">Grafana Dashboard</a>
         <a class="btn" href="/">Zur Startseite</a>
-        <a class="btn" href="{esc_grafana}" target="_blank" rel="noopener noreferrer">Grafana</a>
         <button type="button" id="btn-logout" hidden>Abmelden</button>
       </nav>
     </header>
@@ -1268,8 +1294,9 @@ def render_admin_html(
     <section class="card" id="login-card" aria-labelledby="login-heading">
       <h2 id="login-heading">Admin-Anmeldung</h2>
       <p class="muted" style="margin:0;">
-        Das Admin-Token wird nur in diesem Browser-Tab (<code>sessionStorage</code>) gehalten und als
-        <code>Authorization: Bearer</code>-Header gesendet.
+        Das Admin-Token wird als <code>Authorization: Bearer</code>-Header gesendet.
+        Wenn „dauerhaft speichern“ aktiv ist, bleibt es auf diesem Gerät im Browser erhalten
+        (<code>localStorage</code>), ansonsten nur in diesem Tab (<code>sessionStorage</code>).
       </p>
       <form id="admin-login-form" style="display:grid; gap:0.85rem;">
         <div class="field">
@@ -1278,6 +1305,10 @@ def render_admin_html(
             <input id="admin-token-input" type="password" autocomplete="current-password" autocorrect="off" autocapitalize="none" spellcheck="false" required>
             <button type="button" id="toggle-admin-token" aria-pressed="false">Zeigen</button>
           </div>
+          <label class="check-inline">
+            <input type="checkbox" id="remember-admin-token" checked>
+            <span>Admin-Token auf diesem Gerät dauerhaft speichern (ideal für Smartphone Home-Screen)</span>
+          </label>
         </div>
         <div>
           <button type="submit" class="primary" id="btn-login">Anmelden</button>
@@ -1333,9 +1364,15 @@ def render_admin_html(
   <script>
     (function () {{
       const STORAGE_KEY = "at_admin_token";
-      let adminToken = sessionStorage.getItem(STORAGE_KEY) || "";
+      let adminToken = localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY) || "";
       let activeDetail = null;
       let pendingConfirmAction = null;
+
+      function clearSavedToken() {{
+        adminToken = "";
+        localStorage.removeItem(STORAGE_KEY);
+        sessionStorage.removeItem(STORAGE_KEY);
+      }}
 
       const loginCard = document.getElementById("login-card");
       const adminApp = document.getElementById("admin-app");
@@ -1878,8 +1915,7 @@ def render_admin_html(
         }} catch (err) {{
           const msg = err && err.message ? err.message : String(err);
           if (msg.startsWith("AUTH:")) {{
-            adminToken = "";
-            sessionStorage.removeItem(STORAGE_KEY);
+            clearSavedToken();
             loginCard.hidden = false;
             adminApp.hidden = true;
             logoutBtn.hidden = true;
@@ -1892,6 +1928,7 @@ def render_admin_html(
       }}
 
       const adminInput = document.getElementById("admin-token-input");
+      const rememberAdminCheck = document.getElementById("remember-admin-token");
       const toggleBtn = document.getElementById("toggle-admin-token");
       toggleBtn.addEventListener("click", () => {{
         const showing = adminInput.type === "text";
@@ -1908,15 +1945,20 @@ def render_admin_html(
           return;
         }}
         adminToken = candidate;
-        sessionStorage.setItem(STORAGE_KEY, adminToken);
+        if (rememberAdminCheck.checked) {{
+          localStorage.setItem(STORAGE_KEY, adminToken);
+          sessionStorage.removeItem(STORAGE_KEY);
+        }} else {{
+          sessionStorage.setItem(STORAGE_KEY, adminToken);
+          localStorage.removeItem(STORAGE_KEY);
+        }}
         loginStatus.hidden = true;
         const ok = await loadAll();
         if (ok) adminInput.value = "";
       }});
 
       logoutBtn.addEventListener("click", () => {{
-        adminToken = "";
-        sessionStorage.removeItem(STORAGE_KEY);
+        clearSavedToken();
         adminApp.hidden = true;
         loginCard.hidden = false;
         logoutBtn.hidden = true;

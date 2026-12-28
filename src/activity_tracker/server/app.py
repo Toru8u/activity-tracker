@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.resources
 import json
 import os
 import shutil
@@ -242,7 +243,109 @@ def create_app(
                 detail="Admin token required.",
             )
 
-    # --- Web portal & setup scripts ---
+    # --- Web portal, icons, manifests & setup scripts ---
+
+    def _load_asset_bytes(filename: str) -> bytes:
+        return (
+            importlib.resources.files("activity_tracker.server")
+            .joinpath("assets", filename)
+            .read_bytes()
+        )
+
+    def _build_manifest(*, name: str, short_name: str, start_url: str) -> dict[str, object]:
+        return {
+            "name": name,
+            "short_name": short_name,
+            "start_url": start_url,
+            "scope": "/",
+            "display": "standalone",
+            "background_color": "#0d1117",
+            "theme_color": "#0d1117",
+            "icons": [
+                {
+                    "src": "/icon-192.png",
+                    "sizes": "192x192",
+                    "type": "image/png",
+                    "purpose": "any maskable",
+                },
+                {
+                    "src": "/icon-512.png",
+                    "sizes": "512x512",
+                    "type": "image/png",
+                    "purpose": "any maskable",
+                },
+                {
+                    "src": "/icon.svg",
+                    "sizes": "any",
+                    "type": "image/svg+xml",
+                    "purpose": "any",
+                },
+            ],
+        }
+
+    @app.get("/icon.svg")
+    def icon_svg() -> Response:
+        return Response(
+            content=_load_asset_bytes("icon.svg"),
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    @app.get("/apple-touch-icon.png")
+    def apple_touch_icon() -> Response:
+        return Response(
+            content=_load_asset_bytes("apple-touch-icon.png"),
+            media_type="image/png",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    @app.get("/icon-192.png")
+    def icon_192() -> Response:
+        return Response(
+            content=_load_asset_bytes("icon-192.png"),
+            media_type="image/png",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    @app.get("/icon-512.png")
+    def icon_512() -> Response:
+        return Response(
+            content=_load_asset_bytes("icon-512.png"),
+            media_type="image/png",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    @app.get("/favicon.ico")
+    def favicon_ico() -> Response:
+        return Response(
+            content=_load_asset_bytes("apple-touch-icon.png"),
+            media_type="image/png",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    @app.get("/manifest.webmanifest")
+    def portal_manifest() -> JSONResponse:
+        return JSONResponse(
+            content=_build_manifest(
+                name="Activity Tracker",
+                short_name="Activity",
+                start_url="/",
+            ),
+            media_type="application/manifest+json",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
+
+    @app.get("/admin/manifest.webmanifest")
+    def admin_manifest() -> JSONResponse:
+        return JSONResponse(
+            content=_build_manifest(
+                name="Activity Tracker Admin",
+                short_name="AT Admin",
+                start_url="/admin",
+            ),
+            media_type="application/manifest+json",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
 
     @app.get("/", response_class=HTMLResponse)
     def portal_page(request: Request) -> HTMLResponse:
