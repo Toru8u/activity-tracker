@@ -77,6 +77,16 @@ def test_portal_admin_pages_and_setup_scripts(tmp_path: Path) -> None:
         assert 'id="proposal-upload-form"' in body
         assert 'command="--copy"' in body
         assert "legacyCopy" in body
+        assert "autostart/activitywatch.desktop" in body
+        assert "aw-server.toml" in body
+        assert "Bedienungshilfen" in body
+        assert "~/Schreibtisch" in body
+        assert "Redeploy" in body
+        assert "Pop!_OS" in body
+        copy_targets = re.findall(r'commandfor="([^"]+)"', body)
+        assert len(copy_targets) == len(set(copy_targets)) and len(copy_targets) >= 9
+        for target_id in copy_targets:
+            assert f'id="{target_id}"' in body
         assert 'href="/manifest.webmanifest"' in body
         assert 'href="/apple-touch-icon.png"' in body
         assert 'href="/icon.svg"' in body

@@ -706,7 +706,37 @@ _SHARED_CSS = """
       margin: 0;
       padding-inline-start: 1.35rem;
       display: grid;
-      gap: 0.55rem;
+      gap: 0.65rem;
+    }
+
+    details.guide-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.65rem 0.85rem;
+      background: var(--surface-alt);
+      margin-block-start: 0.85rem;
+    }
+
+    details.guide-box summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+
+    details.guide-box .details-body {
+      margin-block-start: 0.7rem;
+      display: grid;
+      gap: 0.6rem;
+      font-size: 0.9rem;
+    }
+
+    details.guide-box .code-box {
+      background: var(--surface);
+    }
+
+    .os-panel {
+      display: grid;
+      gap: 0.6rem;
     }
 
     .table-wrapper {
@@ -970,38 +1000,38 @@ def render_portal_html(
 
     <section class="card" aria-labelledby="setup-heading">
       <h2 id="setup-heading">1. Einrichtung auf einem neuen Rechner (ohne Git)</h2>
-      <p class="muted" style="margin:0;">
-        Das Setup-Skript installiert <code>uv</code> (inkl. Python) und <code>activity-tracker</code> direkt von GitHub,
-        legt deine <code>config.toml</code> an, richtet den stündlichen Auto-Sync (ab 5 Min. nach Login) sowie zwei
-        Desktop-Verknüpfungen ein.
-      </p>
+
+      <div class="banner warn">
+        <strong>Wichtig vorab — die Einrichtung besteht aus 2 Teilen:</strong>
+        <ul style="margin:0.35rem 0 0 0; padding-inline-start:1.25rem; display:grid; gap:0.25rem;">
+          <li><strong>Manuell (einmalig vor dem Skript):</strong> <strong>ActivityWatch</strong> und die Browser-Extension <code>aw-watcher-web</code> werden <strong>nicht</strong> vom Einzeiler installiert — bitte zuerst herunterladen, starten (Test: <code>http://127.0.0.1:5600</code> erreichbar) und Autostart aktivieren.</li>
+          <li><strong>Admin-Token:</strong> Neues Geräte-Token vorab in Arcane in der <code>.env</code> bei <code>ACTIVITY_TRACKER_TOKENS_JSON</code> eintragen und <strong><code>Redeploy</code></strong> ausführen (ein bloßes <code>Restart</code> lädt die <code>.env</code> nicht neu).</li>
+          <li><strong>Automatisch (Einzeiler):</strong> Installiert <code>uv</code> (inkl. Python) und <code>activity-tracker</code> direkt von GitHub, legt <code>config.toml</code> an, richtet den stündlichen Auto-Sync (ab 5 Min. nach Login) sowie zwei Desktop-Verknüpfungen ein.</li>
+        </ul>
+      </div>
 
       <fieldset class="os-picker">
         <legend>Betriebssystem wählen</legend>
         <label class="os-option"><input type="radio" name="os-choice" value="windows" checked> Windows 10/11</label>
         <label class="os-option"><input type="radio" name="os-choice" value="macos"> macOS</label>
-        <label class="os-option"><input type="radio" name="os-choice" value="linux"> Linux / Fedora</label>
+        <label class="os-option"><input type="radio" name="os-choice" value="linux"> Linux (Fedora / Pop!_OS)</label>
       </fieldset>
 
-      <div id="panel-windows">
+      <div id="panel-windows" class="os-panel">
         <ol class="steps">
           <li>
-            <strong>ActivityWatch installieren:</strong> Lade die Windows-<code>.exe</code> von
+            <strong>ActivityWatch manuell installieren &amp; starten:</strong> Windows-Installer (<code>.exe</code>) von
             <a href="https://activitywatch.net/downloads/" target="_blank" rel="noopener noreferrer">activitywatch.net/downloads</a>
-            herunter und starte sie.
+            herunterladen, installieren und starten. Prüfen, ob es im <em>Task-Manager → Autostart</em> aktiv ist und
+            <code>http://127.0.0.1:5600</code> im Browser aufgeht.
           </li>
           <li>
-            <strong>Browser-Extension installieren:</strong> In Firefox / Chrome / Edge das Add-on
+            <strong>Browser-Extension installieren:</strong> In Firefox / Chrome / Edge / Brave das Add-on
             <strong>ActivityWatch Web Watcher</strong> (<code>aw-watcher-web</code>) installieren.
           </li>
           <li>
-            <strong>Shared-PC (2. Windows-Konto):</strong> Auf dem zweiten Benutzerkonto in
-            <code>aw-server.toml</code>, <code>aw-client.toml</code> und der Browser-Extension Port
-            <code>5601</code> statt <code>5600</code> eintragen.
-          </li>
-          <li>
-            <strong>Einzeiler in PowerShell starten</strong> (du wirst nach <code>person_id</code>, <code>device_id</code>,
-            Geräte-Token und Port gefragt):
+            <strong>Einzeiler in der normalen Windows PowerShell starten</strong> (lieber nicht in der alten PowerShell ISE; du wirst nach
+            <code>person_id</code>, <code>device_id</code>, Geräte-Token und Port gefragt):
             <div class="code-box" style="margin-block-start:0.4rem;">
               <pre><code id="cmd-windows">{esc_win_cmd}</code></pre>
               <span class="copy">
@@ -1011,17 +1041,77 @@ def render_portal_html(
             </div>
           </li>
         </ol>
+
+        <details class="guide-box">
+          <summary>Shared-PC: Zweites Windows-Benutzerkonto (Port 5601)</summary>
+          <div class="details-body">
+            <p style="margin:0;">
+              Beim schnellen Benutzerwechsel bleibt Konto 1 oft aktiv. Deshalb bekommt Konto 2 einen eigenen Port (<code>5601</code>):
+              ActivityWatch in Konto 2 beenden (Tray → <em>Quit</em>), diese zwei Dateien anlegen, in der Browser-Extension
+              <code>http://127.0.0.1:5601</code> setzen und beim Setup-Skript Port <code>5601</code> eingeben.
+            </p>
+            <div>
+              <strong><code>%LOCALAPPDATA%\\activitywatch\\aw-server\\aw-server.toml</code></strong>
+              <div class="code-box" style="margin-block-start:0.3rem;">
+                <pre><code id="cmd-win-aw-server">[server]
+host = "127.0.0.1"
+port = 5601</code></pre>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="cmd-win-aw-server" aria-label="aw-server.toml kopieren">Kopieren</button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+            </div>
+            <div>
+              <strong><code>%LOCALAPPDATA%\\activitywatch\\aw-client\\aw-client.toml</code></strong>
+              <div class="code-box" style="margin-block-start:0.3rem;">
+                <pre><code id="cmd-win-aw-client">[server]
+hostname = "127.0.0.1"
+port = 5601</code></pre>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="cmd-win-aw-client" aria-label="aw-client.toml kopieren">Kopieren</button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details class="guide-box">
+          <summary>Nützliche Terminal-Befehle (Windows PowerShell)</summary>
+          <div class="details-body">
+            <div class="code-box">
+              <pre><code id="cmd-win-cli">activity-tracker doctor -c "$env:USERPROFILE\\activity-tracker\\config.toml"
+activity-tracker sync -c "$env:USERPROFILE\\activity-tracker\\config.toml"
+activity-tracker review-gaps -c "$env:USERPROFILE\\activity-tracker\\config.toml"</code></pre>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="cmd-win-cli" aria-label="Windows CLI-Befehle kopieren">Kopieren</button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+          </div>
+        </details>
       </div>
 
-      <div id="panel-macos" hidden>
+      <div id="panel-macos" class="os-panel" hidden>
         <ol class="steps">
           <li>
-            <strong>ActivityWatch installieren:</strong> Lade die macOS-<code>.dmg</code> von
+            <strong>ActivityWatch manuell installieren &amp; starten:</strong> Die macOS-<code>.dmg</code> von
             <a href="https://activitywatch.net/downloads/" target="_blank" rel="noopener noreferrer">activitywatch.net/downloads</a>
-            herunter und erlaube unter <em>Systemeinstellungen → Datenschutz &amp; Sicherheit → Bedienungshilfen</em> den Zugriff für <code>aw-watcher-window</code>.
+            herunterladen, <code>ActivityWatch.app</code> nach <code>/Applications</code> ziehen und starten (erscheint in der Menüleiste).
           </li>
           <li>
-            <strong>Browser-Extension installieren:</strong> Im genutzten Browser <code>aw-watcher-web</code> installieren.
+            <strong>Autostart aktivieren:</strong> Unter <em>Systemeinstellungen → Allgemein → Anmeldeobjekte &amp; Erweiterungen</em>
+            bei „Bei der Anmeldung öffnen“ auf <code>+</code> klicken und <strong>ActivityWatch</strong> hinzufügen.
+          </li>
+          <li>
+            <strong>Bedienungshilfen freigeben (wichtig!):</strong> Unter
+            <em>Systemeinstellungen → Datenschutz &amp; Sicherheit → Bedienungshilfen</em> den Zugriff für
+            <code>ActivityWatch</code> bzw. <code>aw-watcher-window</code> aktivieren (sonst werden keine App-Namen erfasst).
+          </li>
+          <li>
+            <strong>Browser-Extension installieren:</strong> In Firefox / Chrome / Brave / Edge <code>aw-watcher-web</code> installieren.
+            <em>Hinweis:</em> Safari hat kein offizielles Plugin. Die Seite <code>http://127.0.0.1:5600</code> nicht dauerhaft als offenen Tab lassen (spart Akku).
           </li>
           <li>
             <strong>Einzeiler im Terminal starten:</strong>
@@ -1034,17 +1124,60 @@ def render_portal_html(
             </div>
           </li>
         </ol>
+
+        <details class="guide-box">
+          <summary>Nützliche Terminal-Befehle (macOS)</summary>
+          <div class="details-body">
+            <div class="code-box">
+              <pre><code id="cmd-mac-cli">activity-tracker doctor -c ~/activity-tracker/config.toml
+activity-tracker sync -c ~/activity-tracker/config.toml
+activity-tracker review-gaps -c ~/activity-tracker/config.toml</code></pre>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="cmd-mac-cli" aria-label="macOS CLI-Befehle kopieren">Kopieren</button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+          </div>
+        </details>
       </div>
 
-      <div id="panel-linux" hidden>
+      <div id="panel-linux" class="os-panel" hidden>
         <ol class="steps">
           <li>
-            <strong>ActivityWatch installieren:</strong> Von
+            <strong>ActivityWatch manuell entpacken &amp; starten:</strong> Linux-ZIP von
             <a href="https://activitywatch.net/downloads/" target="_blank" rel="noopener noreferrer">activitywatch.net/downloads</a>
-            (Fedora KDE/Wayland: ActivityWatch &ge; v0.14.2 mit <code>awatcher</code> inkl. KWin-Skript).
+            herunterladen (für Fedora KDE/Wayland mindestens <code>v0.14.2</code> mit <code>awatcher</code>), nach z. B.
+            <code>~/Apps/activitywatch</code> entpacken und <code>~/Apps/activitywatch/aw-qt</code> starten.
           </li>
           <li>
-            <strong>Browser-Extension installieren:</strong> Im genutzten Browser <code>aw-watcher-web</code> installieren.
+            <strong>Autostart einrichten (Fedora KDE, GNOME &amp; Pop!_OS):</strong> Pfad bei <code>Exec=</code> ggf. an deinen Ordner anpassen:
+            <div class="code-box" style="margin-block-start:0.4rem;">
+              <pre><code id="cmd-linux-autostart">mkdir -p ~/.config/autostart
+cat &gt; ~/.config/autostart/activitywatch.desktop &lt;&lt;EOF
+[Desktop Entry]
+Type=Application
+Name=ActivityWatch
+Exec=$HOME/Apps/activitywatch/aw-qt
+Terminal=false
+X-GNOME-Autostart-enabled=true
+EOF</code></pre>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="cmd-linux-autostart" aria-label="Linux Autostart-Befehl kopieren">Kopieren</button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+          </li>
+          <li>
+            <strong>Wayland / Desktop-Hinweise:</strong>
+            <ul style="margin:0.25rem 0 0 0; padding-inline-start:1.2rem; display:grid; gap:0.2rem;">
+              <li><strong>Fedora KDE (Wayland):</strong> In <em>Systemeinstellungen → Fensterverwaltung → KWin-Skripte</em> prüfen, ob das <code>awatcher</code>-/ActivityWatch-Skript aktiv ist.</li>
+              <li><strong>Pop!_OS 22.04 (X11):</strong> Läuft direkt out-of-the-box.</li>
+              <li><strong>Pop!_OS 24.04 (COSMIC/Wayland):</strong> Wayland-Window-Watcher prüfen, falls <code>doctor</code> 0 Window-Events meldet.</li>
+            </ul>
+          </li>
+          <li>
+            <strong>Browser-Extension installieren:</strong> In Firefox / Chrome / Brave / Chromium <code>aw-watcher-web</code> installieren
+            (bei Flatpak-Browsern in <em>Flatseal</em> Netzwerkzugriff auf <code>127.0.0.1:5600</code> erlauben).
           </li>
           <li>
             <strong>Einzeiler im Terminal starten:</strong>
@@ -1057,6 +1190,32 @@ def render_portal_html(
             </div>
           </li>
         </ol>
+
+        <details class="guide-box">
+          <summary>Deutscher Schreibtisch (~/Schreibtisch) &amp; Terminal-Befehle (Linux)</summary>
+          <div class="details-body">
+            <p style="margin:0;">
+              Falls die Desktop-Symbole auf einem deutschen System nicht erscheinen, einfach direkt nach <code>~/Schreibtisch</code> legen
+              (unter GNOME ggf. einmal per Rechtsklick <em>„Starten erlauben“</em> freigeben):
+            </p>
+            <div class="code-box">
+              <pre><code id="cmd-linux-desktop">activity-tracker setup-shortcuts -c ~/activity-tracker/config.toml --desktop-dir ~/Schreibtisch</code></pre>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="cmd-linux-desktop" aria-label="Linux Schreibtisch-Befehl kopieren">Kopieren</button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+            <div class="code-box">
+              <pre><code id="cmd-linux-cli">activity-tracker doctor -c ~/activity-tracker/config.toml
+activity-tracker sync -c ~/activity-tracker/config.toml
+activity-tracker review-gaps -c ~/activity-tracker/config.toml</code></pre>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="cmd-linux-cli" aria-label="Linux CLI-Befehle kopieren">Kopieren</button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+          </div>
+        </details>
       </div>
     </section>
 
