@@ -1117,7 +1117,7 @@ def setup_shortcuts(
         help="Pfad zur config.toml.",
     ),
 ) -> None:
-    """Erstellt 2 Desktop-Links: 'Jetzt syncen' und 'Regel-Luecken'."""
+    """Erstellt 2 Desktop-Links mit Icons: 'PC-Zeit Sync' und 'Regeln pruefen'."""
     cfg = _load_app_config(config)
     paths = install_shortcuts(
         config,

@@ -506,19 +506,35 @@ def test_scheduler_builders_and_shortcuts(tmp_path: Path) -> None:
     assert "OnUnitActiveSec=60min" in timer
     assert "Persistent=true" in timer
 
-    # Shortcuts for macOS, Linux, and Windows (dry_run skips PowerShell .lnk call)
+    # Bundled shortcut icon assets exist and have valid magic bytes
+    assets_dir = Path(__file__).resolve().parents[1] / "src" / "activity_tracker" / "assets"
+    for stem in ("icon_sync", "icon_rules"):
+        assert (assets_dir / f"{stem}.svg").read_text(encoding="utf-8").startswith("<svg")
+        assert (assets_dir / f"{stem}.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+        assert (assets_dir / f"{stem}.ico").read_bytes().startswith(b"\x00\x00\x01\x00")
+        assert (assets_dir / f"{stem}.icns").read_bytes().startswith(b"icns")
+
+    # Shortcuts for macOS (.app bundles + legacy cleanup)
     mac_desk = tmp_path / "desk_mac"
+    mac_desk.mkdir()
+    legacy_cmd = mac_desk / "Activity Tracker - Jetzt syncen.command"
+    legacy_cmd.write_text("#!/bin/sh\n", encoding="utf-8")
     mac_paths = install_shortcuts(
         cfg_path,
         os_type="macos",
         desktop_dir=mac_desk,
         executable="/usr/local/bin/activity-tracker",
     )
-    assert len(mac_paths) == 2
-    assert all(p.exists() for p in mac_paths)
-    assert "sync" in mac_paths[0].read_text(encoding="utf-8")
-    assert "review-gaps" in mac_paths[1].read_text(encoding="utf-8")
+    assert [p.name for p in mac_paths] == ["PC-Zeit Sync.app", "Regeln pruefen.app"]
+    assert not legacy_cmd.exists()
+    for app_path in mac_paths:
+        assert (app_path / "Contents" / "Info.plist").exists()
+        assert (app_path / "Contents" / "Resources" / "icon.icns").read_bytes().startswith(b"icns")
+        assert (app_path / "Contents" / "MacOS" / "run").exists()
+    assert "sync" in (tmp_path / "data" / "sync_now.command").read_text(encoding="utf-8")
+    assert "review-gaps" in (tmp_path / "data" / "review_gaps.command").read_text(encoding="utf-8")
 
+    # Shortcuts for Linux (.desktop with distinct Icon= paths)
     lin_desk = tmp_path / "desk_lin"
     lin_paths = install_shortcuts(
         cfg_path,
@@ -528,18 +544,34 @@ def test_scheduler_builders_and_shortcuts(tmp_path: Path) -> None:
     )
     assert len(lin_paths) == 2
     assert all(p.suffix == ".desktop" and p.exists() for p in lin_paths)
-    assert "review-gaps" in lin_paths[1].read_text(encoding="utf-8")
+    sync_desktop_txt = lin_paths[0].read_text(encoding="utf-8")
+    gaps_desktop_txt = lin_paths[1].read_text(encoding="utf-8")
+    assert "Name=PC-Zeit Sync" in sync_desktop_txt
+    assert "Name=Regeln pruefen" in gaps_desktop_txt
+    assert "icon_sync.png" in sync_desktop_txt
+    assert "icon_rules.png" in gaps_desktop_txt
+    assert (tmp_path / "data" / "icons" / "icon_sync.png").exists()
+    assert (tmp_path / "data" / "icons" / "icon_rules.png").exists()
+    assert "review-gaps" in gaps_desktop_txt
 
+    # Shortcuts for Windows (.lnk + .ico copy + legacy cleanup; skips PowerShell on non-win32)
     win_desk = tmp_path / "desk_win"
+    win_desk.mkdir()
+    legacy_lnk = win_desk / "Activity Tracker - Regel-Luecken.lnk"
+    legacy_lnk.write_bytes(b"old")
     win_paths = install_shortcuts(
         cfg_path,
         os_type="windows",
         desktop_dir=win_desk,
         executable="C:\\bin\\activity-tracker.exe",
-        dry_run=True,
+        dry_run=False,
     )
-    assert len(win_paths) == 2
-    assert all(p.suffix == ".lnk" for p in win_paths)
+    assert [p.name for p in win_paths] == ["PC-Zeit Sync.lnk", "Regeln pruefen.lnk"]
+    assert not legacy_lnk.exists()
+    assert (tmp_path / "data" / "icons" / "icon_sync.ico").read_bytes().startswith(b"\x00\x00\x01\x00")
+    assert (tmp_path / "data" / "icons" / "icon_rules.ico").read_bytes().startswith(b"\x00\x00\x01\x00")
+    assert (tmp_path / "data" / "sync_now.cmd").exists()
+    assert (tmp_path / "data" / "review_gaps.cmd").exists()
 
 
 def test_cli_setup_and_submit_proposal_smoke(tmp_path: Path) -> None:

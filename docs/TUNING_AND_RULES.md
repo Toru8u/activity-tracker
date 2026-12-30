@@ -79,7 +79,7 @@ python3 collect_tuning_report.py --hours 24
 ## 3. Familien-Workflow mit lokalem Editor (`review-gaps` / `export-gaps`)
 
 ### Mit Heimnetz-Server (empfohlen)
-1. **Desktop-Link „Activity Tracker – Regel-Lücken“** anklicken (oder `activity-tracker review-gaps` ausführen):
+1. **Desktop-Link „Regeln pruefen“** anklicken (oder `activity-tracker review-gaps` ausführen):
    - Ruft zuerst aktuelle Server-Regeln ab, liest ActivityWatch lokal aus und öffnet den **100 % lokalen Editor** im Browser (keine Fenstertitel, keine URL-Pfade).
 2. **Prüfen & Einreichen:**
    - Nur angehakte Zeilen mit Kategorie werden übernommen.
@@ -87,7 +87,7 @@ python3 collect_tuning_report.py --hours 24
    - **Fallback:** Alternativ `rules_proposal_*.json` herunterladen und auf `http://<server-ip>:<port>/#upload` hochladen (oder per `activity-tracker submit-proposal <datei>`).
 3. **Admin-Prüfung & 1-Klick-Merge:**
    - Unter `http://<server-ip>:<port>/admin` (Admin-Token) jede Regel als `Neu` / `Duplikat` / `Konflikt` prüfen und per **1-Klick-Merge** (inkl. automatischem Backup & Rollback) übernehmen oder als JSON herunterladen.
-   - Beim nächsten `sync` (automatisch alle 60 Min. oder über den Desktop-Link **„Activity Tracker – Jetzt syncen“**) erhalten alle Geräte sofort die neuen Regeln.
+   - Beim nächsten `sync` (automatisch alle 60 Min. oder über den Desktop-Link **„PC-Zeit Sync“**) erhalten alle Geräte sofort die neuen Regeln.
 
 ### Ohne Server (File-Share)
 1. **Auf jedem Familienrechner Lücken prüfen:**

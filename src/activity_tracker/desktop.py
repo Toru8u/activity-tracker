@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import importlib.resources
 import json
 import os
 import re
@@ -20,6 +21,13 @@ from pathlib import Path
 
 from activity_tracker.gaps import GapsReport, render_gaps_editor_html
 from activity_tracker.models import OSType
+
+SYNC_SHORTCUT_NAME = "PC-Zeit Sync"
+GAPS_SHORTCUT_NAME = "Regeln pruefen"
+_LEGACY_SHORTCUT_BASENAMES = (
+    "Activity Tracker - Jetzt syncen",
+    "Activity Tracker - Regel-Luecken",
+)
 
 
 @dataclass(frozen=True)
@@ -352,19 +360,104 @@ def uninstall_schedule(
     )
 
 
-def _create_windows_lnk(lnk_path: Path, target_cmd: Path) -> None:
+def _copy_shortcut_icon(asset_name: str, dst: Path) -> Path:
+    data = importlib.resources.files("activity_tracker").joinpath("assets", asset_name).read_bytes()
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(data)
+    return dst
+
+
+def _resolve_desktop_dir(os_type: OSType, desktop_dir: Path | None) -> Path:
+    if desktop_dir is not None:
+        return desktop_dir.expanduser().resolve()
+    if os_type == "linux" and sys.platform.startswith("linux") and shutil.which("xdg-user-dir"):
+        try:
+            proc = subprocess.run(
+                ["xdg-user-dir", "DESKTOP"],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            detected = proc.stdout.strip()
+            if proc.returncode == 0 and detected:
+                return Path(detected).expanduser().resolve()
+        except Exception:
+            pass
+    return Path.home() / "Desktop"
+
+
+def _create_windows_lnk(lnk_path: Path, target_cmd: Path, icon_path: Path | None = None) -> None:
+    icon_clause = (
+        f"$s.IconLocation = {_ps_quote(f'{icon_path},0')}; "
+        if icon_path is not None
+        else ""
+    )
     ps = (
         "$ErrorActionPreference = 'Stop'; "
         "$ws = New-Object -ComObject WScript.Shell; "
         f"$s = $ws.CreateShortcut({_ps_quote(str(lnk_path))}); "
         f"$s.TargetPath = {_ps_quote(str(target_cmd))}; "
         f"$s.WorkingDirectory = {_ps_quote(str(target_cmd.parent))}; "
+        f"{icon_clause}"
         "$s.Save()"
     )
     subprocess.run(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
         check=True,
     )
+
+
+def _create_macos_app_bundle(
+    app_path: Path,
+    *,
+    display_name: str,
+    bundle_id: str,
+    command_script: Path,
+    icon_asset: str,
+) -> Path:
+    contents = app_path / "Contents"
+    macos_dir = contents / "MacOS"
+    resources_dir = contents / "Resources"
+    macos_dir.mkdir(parents=True, exist_ok=True)
+    resources_dir.mkdir(parents=True, exist_ok=True)
+
+    _copy_shortcut_icon(icon_asset, resources_dir / "icon.icns")
+
+    esc_name = xml_utils.escape(display_name)
+    esc_id = xml_utils.escape(bundle_id)
+    plist = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key>
+  <string>run</string>
+  <key>CFBundleIdentifier</key>
+  <string>{esc_id}</string>
+  <key>CFBundleName</key>
+  <string>{esc_name}</string>
+  <key>CFBundleDisplayName</key>
+  <string>{esc_name}</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0</string>
+  <key>CFBundleIconFile</key>
+  <string>icon.icns</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>11.0</string>
+</dict>
+</plist>
+"""
+    (contents / "Info.plist").write_text(plist, encoding="utf-8")
+
+    launcher = macos_dir / "run"
+    launcher.write_text(
+        "#!/usr/bin/env bash\n"
+        f"exec /usr/bin/open -a Terminal {shlex.quote(str(command_script))}\n",
+        encoding="utf-8",
+    )
+    launcher.chmod(0o755)
+    return app_path
 
 
 def install_shortcuts(
@@ -375,23 +468,28 @@ def install_shortcuts(
     executable: str | None = None,
     dry_run: bool = False,
 ) -> list[Path]:
-    """Create the two Desktop shortcuts: 'Jetzt syncen' and 'Regel-Luecken'."""
+    """Create the two Desktop shortcuts with distinct icons: 'PC-Zeit Sync' and 'Regeln pruefen'."""
     resolved_cfg = config_path.expanduser().resolve()
     data_dir = resolved_cfg.parent / "data"
-    target_desktop = desktop_dir.expanduser().resolve() if desktop_dir is not None else Path.home() / "Desktop"
+    icons_dir = data_dir / "icons"
+    target_desktop = _resolve_desktop_dir(os_type, desktop_dir)
     command = resolve_cli_command(executable)
 
-    sync_label = "Activity Tracker - Jetzt syncen"
-    gaps_label = "Activity Tracker - Regel-Luecken"
+    sync_label = SYNC_SHORTCUT_NAME
+    gaps_label = GAPS_SHORTCUT_NAME
 
     if os_type == "windows":
         sync_cmd = data_dir / "sync_now.cmd"
         gaps_cmd = data_dir / "review_gaps.cmd"
+        sync_icon = icons_dir / "icon_sync.ico"
+        gaps_icon = icons_dir / "icon_rules.ico"
         sync_lnk = target_desktop / f"{sync_label}.lnk"
         gaps_lnk = target_desktop / f"{gaps_label}.lnk"
         if not dry_run:
             data_dir.mkdir(parents=True, exist_ok=True)
             target_desktop.mkdir(parents=True, exist_ok=True)
+            _copy_shortcut_icon("icon_sync.ico", sync_icon)
+            _copy_shortcut_icon("icon_rules.ico", gaps_icon)
             sync_line = subprocess.list2cmdline([*command, "sync", "--config", str(resolved_cfg)])
             gaps_line = subprocess.list2cmdline([*command, "review-gaps", "--config", str(resolved_cfg)])
             sync_cmd.write_text(
@@ -402,47 +500,73 @@ def install_shortcuts(
                 f"@echo off\r\nchcp 65001 >nul\r\n{gaps_line}\r\nif errorlevel 1 pause\r\n",
                 encoding="utf-8",
             )
+            for legacy_base in _LEGACY_SHORTCUT_BASENAMES:
+                (target_desktop / f"{legacy_base}.lnk").unlink(missing_ok=True)
             if sys.platform == "win32":
-                _create_windows_lnk(sync_lnk, sync_cmd)
-                _create_windows_lnk(gaps_lnk, gaps_cmd)
+                _create_windows_lnk(sync_lnk, sync_cmd, sync_icon)
+                _create_windows_lnk(gaps_lnk, gaps_cmd, gaps_icon)
         return [sync_lnk, gaps_lnk]
 
     if os_type == "macos":
-        sync_path = target_desktop / f"{sync_label}.command"
-        gaps_path = target_desktop / f"{gaps_label}.command"
+        sync_cmd = data_dir / "sync_now.command"
+        gaps_cmd = data_dir / "review_gaps.command"
+        sync_app = target_desktop / f"{sync_label}.app"
+        gaps_app = target_desktop / f"{gaps_label}.app"
         sync_line = " ".join(shlex.quote(p) for p in [*command, "sync", "--config", str(resolved_cfg)])
         gaps_line = " ".join(shlex.quote(p) for p in [*command, "review-gaps", "--config", str(resolved_cfg)])
         if not dry_run:
+            data_dir.mkdir(parents=True, exist_ok=True)
             target_desktop.mkdir(parents=True, exist_ok=True)
-            sync_path.write_text(
+            sync_cmd.write_text(
                 "#!/usr/bin/env bash\n"
                 'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"\n'
                 f"{sync_line}\n"
                 'read -r -p "Fertig. Enter zum Schliessen..." _\n',
                 encoding="utf-8",
             )
-            gaps_path.write_text(
+            gaps_cmd.write_text(
                 "#!/usr/bin/env bash\n"
                 'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"\n'
                 f"{gaps_line}\n",
                 encoding="utf-8",
             )
-            sync_path.chmod(0o755)
-            gaps_path.chmod(0o755)
-        return [sync_path, gaps_path]
+            sync_cmd.chmod(0o755)
+            gaps_cmd.chmod(0o755)
+            for legacy_base in _LEGACY_SHORTCUT_BASENAMES:
+                (target_desktop / f"{legacy_base}.command").unlink(missing_ok=True)
+            _create_macos_app_bundle(
+                sync_app,
+                display_name=sync_label,
+                bundle_id="com.activity-tracker.shortcut.sync",
+                command_script=sync_cmd,
+                icon_asset="icon_sync.icns",
+            )
+            _create_macos_app_bundle(
+                gaps_app,
+                display_name=gaps_label,
+                bundle_id="com.activity-tracker.shortcut.rules",
+                command_script=gaps_cmd,
+                icon_asset="icon_rules.icns",
+            )
+        return [sync_app, gaps_app]
 
     # Linux (.desktop)
+    sync_icon = icons_dir / "icon_sync.png"
+    gaps_icon = icons_dir / "icon_rules.png"
     sync_path = target_desktop / "activity-tracker-sync.desktop"
     gaps_path = target_desktop / "activity-tracker-gaps.desktop"
     sync_exec = " ".join(shlex.quote(p) for p in [*command, "sync", "--config", str(resolved_cfg)])
     gaps_exec = " ".join(shlex.quote(p) for p in [*command, "review-gaps", "--config", str(resolved_cfg)])
     if not dry_run:
         target_desktop.mkdir(parents=True, exist_ok=True)
+        _copy_shortcut_icon("icon_sync.png", sync_icon)
+        _copy_shortcut_icon("icon_rules.png", gaps_icon)
         sync_path.write_text(
             "[Desktop Entry]\n"
             "Type=Application\n"
             f"Name={sync_label}\n"
             f'Exec=sh -c \'{sync_exec.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}; printf "\\nEnter zum Schliessen..."; read _\'\n'
+            f"Icon={sync_icon}\n"
             "Terminal=true\n"
             "Categories=Utility;\n",
             encoding="utf-8",
@@ -452,6 +576,7 @@ def install_shortcuts(
             "Type=Application\n"
             f"Name={gaps_label}\n"
             f"Exec={gaps_exec}\n"
+            f"Icon={gaps_icon}\n"
             "Terminal=true\n"
             "Categories=Utility;\n",
             encoding="utf-8",

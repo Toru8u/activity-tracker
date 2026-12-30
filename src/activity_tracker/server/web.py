@@ -161,8 +161,8 @@ try {{
 
 Write-Host ""
 Write-Host "Fertig! Auf dem Desktop findest du jetzt:" -ForegroundColor Green
-Write-Host "  - Activity Tracker - Jetzt syncen"
-Write-Host "  - Activity Tracker - Regel-Luecken"
+Write-Host "  - PC-Zeit Sync"
+Write-Host "  - Regeln pruefen"
 Write-Host ""
 """
 
@@ -298,8 +298,8 @@ fi
 
 echo ""
 echo "Fertig! Auf dem Desktop findest du jetzt:"
-echo "  - Activity Tracker - Jetzt syncen"
-echo "  - Activity Tracker - Regel-Luecken"
+echo "  - PC-Zeit Sync"
+echo "  - Regeln pruefen"
 echo ""
 """
 
@@ -1223,8 +1223,8 @@ activity-tracker review-gaps -c ~/activity-tracker/config.toml</code></pre>
       <h2 id="daily-heading">2. Alltag &amp; Desktop-Verknüpfungen</h2>
       <ul style="margin:0; padding-inline-start:1.3rem; display:grid; gap:0.4rem;">
         <li><strong>Automatischer Sync:</strong> Läuft unsichtbar im Hintergrund (5 Min. nach Anmeldung und danach alle 60 Min.). Unterwegs ohne Heimnetz wird lokal gepuffert und später automatisch nachgeladen.</li>
-        <li><strong>Desktop-Link „Activity Tracker – Jetzt syncen“:</strong> Zieht aktuelle Regeln, berechnet die letzten 10 Tage neu und lädt sie sofort ins Dashboard hoch.</li>
-        <li><strong>Desktop-Link „Activity Tracker – Regel-Lücken“:</strong> Öffnet den lokalen Editor (100 % privat – keine Fenstertitel, keine URL-Pfade). Dort kannst du nur die gewünschten Regeln anhaken und mit <strong>„Direkt an Server senden“</strong> einreichen.</li>
+        <li><strong>Desktop-Link „PC-Zeit Sync“:</strong> Zieht aktuelle Regeln, berechnet die letzten 10 Tage neu und lädt sie sofort ins Dashboard hoch.</li>
+        <li><strong>Desktop-Link „Regeln pruefen“:</strong> Öffnet den lokalen Editor (100 % privat – keine Fenstertitel, keine URL-Pfade). Dort kannst du nur die gewünschten Regeln anhaken und mit <strong>„Direkt an Server senden“</strong> einreichen.</li>
       </ul>
     </section>
 

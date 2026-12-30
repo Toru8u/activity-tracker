@@ -47,5 +47,5 @@
   - Admin-Bereich `/admin` mit Regel-Diff, **1-Klick-Merge**, Download für manuellen Merge und automatischen Regel-Backups / Rollback
 - [x] **Auto-Sync & Desktop-Verknüpfungen (`setup-schedule`, `setup-shortcuts`):**
   - Hintergrund-Sync 5 Min. nach Login + alle 60 Min. (Windows Task Scheduler unsichtbar via VBScript, macOS `launchd`, Linux `systemd --user`)
-  - Zwei Desktop-Links: **„Activity Tracker – Jetzt syncen“** und **„Activity Tracker – Regel-Lücken“**
+  - Zwei Desktop-Links mit eigenen Icons: **„PC-Zeit Sync“** und **„Regeln pruefen“**
 - [ ] **Im Heimnetz ausrollen:** Image nach Push in Arcane deployen, Gerätetokens vergeben und Familienrechner per Einzeiler einrichten.
