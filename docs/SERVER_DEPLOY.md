@@ -92,3 +92,26 @@ Einzelbefehle bei Bedarf:
 - `activity-tracker pull-rules`
 - `activity-tracker push-sync`
 - `activity-tracker sync --no-push` / `--no-pull-rules`
+
+---
+
+## 5. MCP-Server verbinden (Auswertungen in Antigravity)
+
+Der Server bringt direkt einen zustandslosen **Streamable-HTTP-MCP-Endpunkt** unter `/mcp` mit (geschützt durch dein bestehendes `ACTIVITY_TRACKER_ADMIN_TOKEN`, kein extra Container nötig).
+
+In `~/.gemini/config/mcp_config.json` ergänzen:
+
+```json
+{
+  "mcpServers": {
+    "activity-tracker": {
+      "url": "http://192.168.1.51:9001/mcp",
+      "headers": {
+        "Authorization": "Bearer <DEIN_ADMIN_TOKEN>"
+      }
+    }
+  }
+}
+```
+
+Verfügbare Read-Only-Tools: `list_persons_and_devices`, `get_gap_review_recommendations`, `get_activity_summary`, `get_daily_breakdown`, `get_hourly_patterns`, `compare_periods` und `get_rules_and_proposals_status`.

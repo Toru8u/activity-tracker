@@ -152,6 +152,21 @@ Nimmt vom lokalen Lücken-Editor (`review-gaps`) oder dem Web-Upload-Fallback au
   - `DELETE /api/v1/admin/proposals/{id}`
   - `GET /api/v1/admin/backups`, `GET /api/v1/admin/backups/{id}/download`, `POST /api/v1/admin/backups/{id}/restore` (legt vorher selbst ein Backup des aktuellen Stands an)
 
+### 3.7 Remote-MCP-Endpunkt — `POST /mcp` (Streamable HTTP)
+
+Stellt Read-Only-Auswertungen über das Model Context Protocol (MCP `2025-03-26`, zustandsloses Streamable HTTP / JSON-RPC 2.0) bereit.
+
+- **Auth:** Erfordert `ACTIVITY_TRACKER_ADMIN_TOKEN` als `Authorization: Bearer <admin_token>`. Normale Geräte-Tokens erhalten `403 Forbidden`.
+- **Verhalten:** `POST /mcp` (`200` / `202` für Notifications), `GET /mcp` (`405 Allow: POST, DELETE`), `DELETE /mcp` (`204 No Content`).
+- **Tools (alle `readOnlyHint: true`, niemals Klartext-Tokens):**
+  - `list_persons_and_devices` (inkl. `sync_status`: `ok` / `stale` / `never_synced` und Gap-Flags)
+  - `get_gap_review_recommendations` (Schwellenwerte für `Sonstiges` & `Browsing / Browser` + Hinweis auf offene Vorschläge)
+  - `get_activity_summary`
+  - `get_daily_breakdown`
+  - `get_hourly_patterns`
+  - `compare_periods`
+  - `get_rules_and_proposals_status`
+
 ---
 
 ## 4. Deployment-Ziel (Phase 3 – Arcane & `compose.yml`)

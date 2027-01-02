@@ -62,6 +62,11 @@ class TokenRegistry:
                 matched = identity
         return matched
 
+    def list_identities(self) -> list[DeviceIdentity]:
+        """Return deduplicated configured (person_id, device_id) pairs without exposing tokens."""
+        unique = {(ident.person_id, ident.device_id): ident for ident in self._tokens.values()}
+        return [unique[key] for key in sorted(unique)]
+
     def __len__(self) -> int:
         return len(self._tokens)
 

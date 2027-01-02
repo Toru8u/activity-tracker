@@ -23,6 +23,7 @@ from activity_tracker.server.auth import (
     extract_bearer_token,
     verify_admin_token,
 )
+from activity_tracker.server.mcp import ActivityTrackerMCP
 from activity_tracker.server.proposals import (
     create_rules_backup,
     delete_proposal,
@@ -668,5 +669,50 @@ def create_app(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
         body = RulesUploadResponse(version=version, rules_count=rules_count, etag=etag)
         return JSONResponse(content=body.model_dump(), headers={"ETag": etag})
+
+    mcp_handler = ActivityTrackerMCP(
+        get_storage=lambda: resolved_storage,
+        get_identities=lambda: (
+            resolved_tokens.list_identities() if resolved_tokens is not None else []
+        ),
+        rules_path=effective_rules_path,
+        proposals_dir=proposals_dir,
+        backups_dir=backups_dir,
+    )
+
+    @app.post("/mcp")
+    async def mcp_endpoint(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> Response:
+        _require_admin(authorization)
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                content={"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error."}},
+            )
+        http_status, body = mcp_handler.handle_payload(payload)
+        if body is None:
+            return Response(status_code=http_status)
+        return JSONResponse(status_code=http_status, content=body)
+
+    @app.get("/mcp")
+    def mcp_get_not_allowed(
+        authorization: str | None = Header(default=None),
+    ) -> Response:
+        _require_admin(authorization)
+        return Response(
+            status_code=status.HTTP_405_METHOD_NOT_ALLOWED,
+            headers={"Allow": "POST, DELETE"},
+        )
+
+    @app.delete("/mcp")
+    def mcp_delete_noop(
+        authorization: str | None = Header(default=None),
+    ) -> Response:
+        _require_admin(authorization)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     return app

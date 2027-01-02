@@ -4,12 +4,46 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol
 
 from activity_tracker.models import ensure_utc
 from activity_tracker.server.schemas import SliceItem
+
+
+@dataclass(frozen=True)
+class StoredSliceRow:
+    """Read-only reduced slice row returned from server storage analytics queries."""
+
+    person_id: str
+    device_id: str
+    slice_start: datetime
+    category: str
+    app_label: str
+    active_sec: int
+    synced_at: datetime
+
+
+@dataclass(frozen=True)
+class DeviceStatsRow:
+    """Aggregated all-time storage stats for a single (person_id, device_id) pair."""
+
+    person_id: str
+    device_id: str
+    first_slice: datetime
+    last_slice: datetime
+    last_synced_at: datetime
+    total_slices: int
+    total_active_sec: int
+
+
+def _parse_db_dt(value: object) -> datetime:
+    if isinstance(value, datetime):
+        return ensure_utc(value)
+    raw = str(value).strip().replace("Z", "+00:00")
+    return ensure_utc(datetime.fromisoformat(raw))
 
 _PG_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS activity_slices (
@@ -69,6 +103,18 @@ class ServerStorage(Protocol):
         window_start: datetime | None,
         window_end: datetime | None,
     ) -> tuple[int, int, datetime]: ...
+
+    def query_slices(
+        self,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        person_id: str | None = None,
+        device_id: str | None = None,
+        category: str | None = None,
+    ) -> list[StoredSliceRow]: ...
+
+    def query_device_stats(self) -> list[DeviceStatsRow]: ...
 
     def close(self) -> None: ...
 
@@ -144,6 +190,88 @@ class PostgresServerStorage:
             conn.commit()
         return len(slices), deleted, now_utc
 
+    def query_slices(
+        self,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        person_id: str | None = None,
+        device_id: str | None = None,
+        category: str | None = None,
+    ) -> list[StoredSliceRow]:
+        clauses: list[str] = []
+        params: list[object] = []
+        if since is not None:
+            clauses.append("slice_start >= %s")
+            params.append(ensure_utc(since))
+        if until is not None:
+            clauses.append("slice_start < %s")
+            params.append(ensure_utc(until))
+        if person_id:
+            clauses.append("person_id = %s")
+            params.append(person_id)
+        if device_id:
+            clauses.append("device_id = %s")
+            params.append(device_id)
+        if category:
+            clauses.append("category = %s")
+            params.append(category)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"""
+            SELECT person_id, device_id, slice_start, category, app_label, active_sec, synced_at
+            FROM activity_slices
+            {where_sql}
+            ORDER BY slice_start ASC, person_id ASC, device_id ASC, category ASC, app_label ASC
+        """
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, tuple(params))
+                rows = cur.fetchall()
+        return [
+            StoredSliceRow(
+                person_id=str(r[0]),
+                device_id=str(r[1]),
+                slice_start=_parse_db_dt(r[2]),
+                category=str(r[3]),
+                app_label=str(r[4]),
+                active_sec=int(r[5]),
+                synced_at=_parse_db_dt(r[6]),
+            )
+            for r in rows
+        ]
+
+    def query_device_stats(self) -> list[DeviceStatsRow]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT
+                        person_id,
+                        device_id,
+                        MIN(slice_start),
+                        MAX(slice_start),
+                        MAX(synced_at),
+                        COUNT(*),
+                        COALESCE(SUM(active_sec), 0)
+                    FROM activity_slices
+                    GROUP BY person_id, device_id
+                    ORDER BY person_id ASC, device_id ASC
+                    """
+                )
+                rows = cur.fetchall()
+        return [
+            DeviceStatsRow(
+                person_id=str(r[0]),
+                device_id=str(r[1]),
+                first_slice=_parse_db_dt(r[2]),
+                last_slice=_parse_db_dt(r[3]),
+                last_synced_at=_parse_db_dt(r[4]),
+                total_slices=int(r[5]),
+                total_active_sec=int(r[6]),
+            )
+            for r in rows
+        ]
+
     def close(self) -> None:
         return None
 
@@ -213,6 +341,84 @@ class SqliteServerStorage:
                     rows,
                 )
         return len(slices), deleted, now_utc
+
+    def query_slices(
+        self,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        person_id: str | None = None,
+        device_id: str | None = None,
+        category: str | None = None,
+    ) -> list[StoredSliceRow]:
+        clauses: list[str] = []
+        params: list[object] = []
+        if since is not None:
+            clauses.append("slice_start >= ?")
+            params.append(_iso_utc(since))
+        if until is not None:
+            clauses.append("slice_start < ?")
+            params.append(_iso_utc(until))
+        if person_id:
+            clauses.append("person_id = ?")
+            params.append(person_id)
+        if device_id:
+            clauses.append("device_id = ?")
+            params.append(device_id)
+        if category:
+            clauses.append("category = ?")
+            params.append(category)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self._conn.execute(
+            f"""
+            SELECT person_id, device_id, slice_start, category, app_label, active_sec, synced_at
+            FROM activity_slices
+            {where_sql}
+            ORDER BY slice_start ASC, person_id ASC, device_id ASC, category ASC, app_label ASC
+            """,
+            tuple(params),
+        ).fetchall()
+        return [
+            StoredSliceRow(
+                person_id=str(r["person_id"]),
+                device_id=str(r["device_id"]),
+                slice_start=_parse_db_dt(r["slice_start"]),
+                category=str(r["category"]),
+                app_label=str(r["app_label"]),
+                active_sec=int(r["active_sec"]),
+                synced_at=_parse_db_dt(r["synced_at"]),
+            )
+            for r in rows
+        ]
+
+    def query_device_stats(self) -> list[DeviceStatsRow]:
+        rows = self._conn.execute(
+            """
+            SELECT
+                person_id,
+                device_id,
+                MIN(slice_start) AS first_slice,
+                MAX(slice_start) AS last_slice,
+                MAX(synced_at) AS last_synced_at,
+                COUNT(*) AS total_slices,
+                COALESCE(SUM(active_sec), 0) AS total_active_sec
+            FROM activity_slices
+            GROUP BY person_id, device_id
+            ORDER BY person_id ASC, device_id ASC
+            """
+        ).fetchall()
+        return [
+            DeviceStatsRow(
+                person_id=str(r["person_id"]),
+                device_id=str(r["device_id"]),
+                first_slice=_parse_db_dt(r["first_slice"]),
+                last_slice=_parse_db_dt(r["last_slice"]),
+                last_synced_at=_parse_db_dt(r["last_synced_at"]),
+                total_slices=int(r["total_slices"]),
+                total_active_sec=int(r["total_active_sec"]),
+            )
+            for r in rows
+        ]
 
     def query_all(self) -> list[dict[str, object]]:
         rows = self._conn.execute(
